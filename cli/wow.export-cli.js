@@ -20,7 +20,7 @@ const createLogFile = () => {
 
 const main = async () => {
 	const args = process.argv.slice(2);
-	const { COMMANDS, parse } = require('./src/options');
+	const { COMMANDS, INTERNAL_COMMANDS, parse } = require('./src/options');
 	const commands = require('./src/commands');
 
 	// Reports problems that occur before the flags are known.
@@ -42,7 +42,7 @@ const main = async () => {
 
 		const [name, ...rest] = args;
 		if (!Object.hasOwn(COMMANDS, name))
-			throw new UsageError(`Unknown command: ${name}. Available: ${Object.keys(COMMANDS).join(', ')}`);
+			throw new UsageError(`Unknown command: ${name}. Available: ${Object.keys(COMMANDS).filter(e => !INTERNAL_COMMANDS.includes(e)).join(', ')}`);
 
 		const { values, positionals } = parse(rest, COMMANDS[name]);
 		if (values.help) {

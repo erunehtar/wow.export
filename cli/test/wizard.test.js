@@ -1,0 +1,351 @@
+require('./helper');
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { PassThrough } = require('stream');
+const { stripVTControlCharacters } = require('util');
+const { Wizard, CONFIRM } = require('../src/wizard-state');
+const { draw } = require('../src/wizard-view');
+const { askExportOptions, ListLoader } = require('../src/interactive');
+const { TERRAIN_DEFAULTS } = require('../src/export-terrain');
+
+const BUILDS = [
+	{ product: 'wow_classic_era', version: '1.15.9.1', label: 'Classic Era 1.15.9.1' },
+	{ product: 'wowf', version: '1.60.1.1', label: 'Forever 1.60.1.1' }
+];
+
+const CONTENTS = {
+	maps: [
+		{ id: 0, name: 'Eastern Kingdoms', directory: 'azeroth', tiles: 736 },
+		{ id: 1, name: 'Kalimdor', directory: 'kalimdor', tiles: 988 },
+		{ id: 36, name: 'Deadmines', directory: 'deadmines', tiles: 0 },
+		{ id: 2991, name: 'Zephras Isle', directory: '2991', tiles: 1 }
+	],
+	tables: ['AreaTable', 'Map', 'TaxiNodes']
+};
+
+const create = previous => new Wizard({
+	regions: [{ tag: 'eu', name: 'Europe' }, { tag: 'us', name: 'Americas' }],
+	locales: [{ value: 'enUS', label: 'English' }, { value: 'deDE', label: 'German' }],
+	previous,
+	checkPath: value => value === 'C:\\WoW' ? null : 'No installation'
+});
+
+const NAMED = ['up', 'down', 'left', 'right', 'return', 'escape', 'tab', 'backspace', 'home', 'end', 'delete', 'pagedown'];
+
+/** Press keys by name; anything else is typed as text. */
+const press = (wizard, ...keys) => {
+	for (const key of keys) {
+		if (key === 'space') {
+			wizard.press({ name: 'space', sequence: ' ' });
+		} else if (key === 'shift+tab') {
+			wizard.press({ name: 'tab', shift: true });
+		} else if (NAMED.includes(key)) {
+			wizard.press({ name: key, sequence: '\x1b' });
+		} else {
+			for (const sequence of key)
+				wizard.press({ name: sequence === ' ' ? 'space' : sequence.toLowerCase(), sequence });
+		}
+	}
+};
+
+const tabNames = wizard => wizard.getVisibleTabs().map(tab => tab.id);
+const itemLabels = wizard => wizard.getRows().filter(row => row !== CONFIRM).map(item => item.label);
+const currentLabel = wizard => {
+	const row = wizard.getRows()[wizard.cursor];
+	return row === CONFIRM ? 'Confirm' : row.label;
+};
+
+/** A wizard answered up to and including the content tab. */
+const createAtMaps = () => {
+	const wizard = create();
+	press(wizard, 'down', 'return', 'return'); // Download, Americas
+	wizard.setBuilds(BUILDS);
+	press(wizard, 'down', 'return'); // Forever
+	wizard.setContents(CONTENTS);
+	press(wizard, 'space', 'end', 'return'); // Terrain, Confirm
+	assert.equal(wizard.tab, 'maps');
+	return wizard;
+};
+
+test('radio list: choosing goes on to the next question, then the next tab', () => {
+	const wizard = create();
+	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'output', 'export']);
+
+	press(wizard, 'down', 'space');
+	assert.equal(wizard.question.id, 'region');
+	assert.equal(currentLabel(wizard), 'Americas');
+	assert.equal(wizard.getBuildsRequest(), null);
+
+	press(wizard, 'return');
+	assert.equal(wizard.tab, 'build');
+	assert.deepEqual(wizard.getBuildsRequest(), { source: 'remote', region: 'us' });
+});
+
+test('text field: arrows move the text cursor, Tab leaves, Enter checks', () => {
+	const wizard = create();
+	press(wizard, 'return');
+	assert.equal(wizard.question.id, 'localPath');
+
+	press(wizard, '"C:\\oW"', 'left', 'left', 'left', 'W', 'home', 'right', 'end');
+	assert.equal(wizard.answers.localPath, '"C:\\WoW"');
+	assert.equal(wizard.tab, 'source');
+
+	press(wizard, 'tab');
+	assert.equal(wizard.tab, 'build');
+	press(wizard, 'shift+tab');
+	assert.equal(wizard.question.id, 'localPath');
+
+	press(wizard, 'return');
+	assert.equal(wizard.answers.localPath, 'C:\\WoW');
+	assert.equal(wizard.tab, 'build');
+
+	press(wizard, 'left', 'return', 'x', 'return');
+	assert.equal(wizard.tab, 'source');
+	assert.equal(wizard.message, 'No installation');
+	assert.equal(wizard.getBuildsRequest(), null);
+
+	press(wizard, 'escape');
+	assert.equal(wizard.question.id, 'source');
+});
+
+test('text field: spaces are text', () => {
+	const wizard = create();
+	press(wizard, 'return', 'C:\\Program Files');
+	assert.equal(wizard.answers.localPath, 'C:\\Program Files');
+});
+
+test('tick list: Space and Enter tick, only Confirm goes on', () => {
+	const wizard = createAtMaps();
+	assert.deepEqual(itemLabels(wizard), ['Eastern Kingdoms', 'Kalimdor', 'Zephras Isle']);
+
+	press(wizard, 'return', 'down', 'space');
+	assert.deepEqual(wizard.answers.maps, ['0', '1']);
+	press(wizard, 'return');
+	assert.deepEqual(wizard.answers.maps, ['0']);
+	press(wizard, 'up', 'return');
+	assert.deepEqual(wizard.answers.maps, []);
+	assert.equal(wizard.tab, 'maps');
+
+	press(wizard, 'end');
+	assert.equal(currentLabel(wizard), 'Confirm');
+	press(wizard, 'space');
+	assert.equal(wizard.tab, 'maps');
+	press(wizard, 'return');
+	assert.equal(wizard.tab, 'maps');
+	assert.equal(wizard.message, 'Tick at least one');
+
+	press(wizard, 'home', 'space', 'up', 'return');
+	assert.equal(wizard.tab, 'terrain');
+	assert.equal(wizard.countTiles(), 736);
+});
+
+test('filter: ignores spaces, keeps ticks, Space still ticks, Esc clears and then goes back', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'down', 'space', 'easternk');
+	assert.deepEqual(itemLabels(wizard), ['Eastern Kingdoms']);
+	press(wizard, 'space');
+	assert.equal(wizard.filter, 'easternk');
+	assert.deepEqual(wizard.answers.maps, ['1', '0']);
+
+	press(wizard, 'backspace');
+	assert.equal(wizard.filter, 'eastern');
+	press(wizard, 'escape');
+	assert.equal(wizard.filter, '');
+	assert.equal(currentLabel(wizard), 'Eastern Kingdoms');
+	assert.equal(wizard.tab, 'maps');
+
+	press(wizard, '2991');
+	assert.equal(currentLabel(wizard), 'Zephras Isle');
+	press(wizard, 'escape', 'escape');
+	assert.equal(wizard.tab, 'content');
+});
+
+test('tabs: arrows move freely and keep answers, tabs that do not apply are hidden', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'space');
+	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'maps', 'terrain', 'output', 'export']);
+
+	press(wizard, 'left', 'left', 'left', 'left');
+	assert.equal(wizard.tab, 'source');
+	press(wizard, 'right', 'right', 'down', 'space');
+	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'maps', 'tables', 'terrain', 'output', 'export']);
+
+	press(wizard, 'up', 'space');
+	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'tables', 'output', 'export']);
+	press(wizard, 'space');
+	assert.deepEqual(wizard.answers.maps, ['0']);
+});
+
+test('changing the build keeps what still exists and says what does not', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'space', 'down', 'space', 'end', 'return');
+	assert.equal(wizard.isAnswered('maps'), true);
+
+	press(wizard, 'left', 'left', 'left', 'up', 'return');
+	assert.equal(wizard.getContentsRequest().product, 'wow_classic_era');
+	wizard.setListState('contents', { status: 'loading' });
+	assert.equal(wizard.isAnswered('maps'), false);
+
+	wizard.setContents({ maps: CONTENTS.maps.filter(map => map.id !== 1), tables: [] });
+	assert.deepEqual(wizard.answers.maps, ['0']);
+	assert.match(wizard.message, /Kalimdor/);
+	assert.equal(wizard.isAnswered('maps'), true);
+});
+
+test('changing the source drops a build it does not have, and follows an update', () => {
+	const wizard = createAtMaps();
+	wizard.setBuilds([BUILDS[0]]);
+	assert.equal(wizard.answers.build, undefined);
+	assert.equal(wizard.getContentsRequest(), null);
+	assert.match(wizard.message, /wowf 1\.60\.1\.1 is not available/);
+
+	const updated = createAtMaps();
+	updated.setBuilds([{ ...BUILDS[1], version: '1.60.2.5' }]);
+	assert.equal(updated.getBuild().version, '1.60.2.5');
+	assert.match(updated.message, /now 1\.60\.2\.5/);
+});
+
+test('export starts only once nothing is missing', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'space', 'right', 'right', 'tab');
+	assert.equal(wizard.tab, 'export');
+	press(wizard, 'return');
+	assert.equal(wizard.outcome, null);
+	assert.match(wizard.message, /Output/);
+	assert.match(draw(wizard, { color: false }).join('\n'), /Output: Export folder Enter a folder/);
+
+	press(wizard, 'left', 'D:\\my exports', 'return', 'down', 'return');
+	assert.equal(wizard.tab, 'export');
+	const text = draw(wizard, { columns: 200, rows: 60, color: false }).join('\n');
+	assert.match(text, /736 tiles/);
+	assert.ok(text.includes('wow.export-cli export --source remote --region us --product wowf --maps 0 --out "D:\\my exports" --skip-existing'), text);
+
+	press(wizard, 'return');
+	assert.equal(wizard.outcome, 'export');
+	const options = wizard.getExportOptions();
+	assert.deepEqual(options.maps, ['0']);
+	assert.deepEqual(options.tables, []);
+	assert.deepEqual(options.terrain, TERRAIN_DEFAULTS);
+	assert.equal(options.skipExisting, true);
+});
+
+test('previous answers are filled in again', () => {
+	const first = createAtMaps();
+	press(first, 'space', 'end', 'return', 'end', 'return', 'D:\\out', 'return', 'return');
+	assert.equal(first.tab, 'export');
+
+	const second = create(JSON.parse(JSON.stringify(first.getAnswers())));
+	assert.deepEqual(second.getBuildsRequest(), { source: 'remote', region: 'us' });
+	second.setBuilds(BUILDS);
+	second.setContents(CONTENTS);
+	assert.deepEqual(second.getMissing(), []);
+	assert.deepEqual(second.getExportOptions(), first.getExportOptions());
+	assert.ok(tabNames(second).slice(0, -1).every(tab => second.isAnswered(tab)));
+});
+
+test('damaged previous answers are ignored', () => {
+	const wizard = create({ source: 'moon', content: 'terrain', terrain: ['wmo', 'cheese'] });
+	assert.equal(wizard.isAnswered('source'), false);
+	assert.deepEqual(wizard.answers.content, []);
+	assert.deepEqual(wizard.answers.terrain, ['wmo']);
+});
+
+test('drawing fits the window and always shows the current tab', () => {
+	const maps = Array.from({ length: 300 }, (_, id) => ({ id, name: `A map with quite a long name ${id}`, directory: `folder${id}`, tiles: 5 }));
+	const wizard = createAtMaps();
+	wizard.setContents({ maps, tables: CONTENTS.tables });
+
+	for (const columns of [30, 50, 80, 160]) {
+		for (const [i, tab] of tabNames(wizard).entries()) {
+			while (wizard.tab !== tab)
+				press(wizard, i > tabNames(wizard).indexOf(wizard.tab) ? 'tab' : 'shift+tab');
+
+			const lines = draw(wizard, { columns, rows: 24, color: false });
+			const where = `${tab} at ${columns} columns`;
+			const { label } = wizard.getVisibleTabs()[i];
+			assert.ok(lines[0].includes(label), where);
+			assert.equal(lines[1].indexOf('─'), lines[0].indexOf(label) - (tab === 'export' ? 0 : 4), where);
+			assert.deepEqual(lines.filter(line => line.length >= columns), [], where);
+			assert.ok(lines.length <= 24, `${where}: ${lines.length} lines`);
+		}
+	}
+});
+
+test('lists are loaded when their answers are known, and results that came too late are dropped', async () => {
+	const requests = [];
+	const run = (list, request, { signal }) => new Promise(resolve => requests.push({ list, request, signal, resolve }));
+	const wizard = create();
+	const loader = new ListLoader(wizard, () => {}, run);
+
+	loader.update();
+	assert.equal(requests.length, 0);
+
+	press(wizard, 'down', 'return', 'return');
+	loader.update();
+	loader.update();
+	assert.equal(requests.length, 1);
+
+	press(wizard, 'left', 'return', 'home', 'return'); // Europe after all
+	loader.update();
+	assert.equal(requests.length, 2);
+	assert.equal(requests[0].signal.aborted, true);
+
+	requests[0].resolve([]);
+	requests[1].resolve(BUILDS);
+	await new Promise(setImmediate);
+	assert.deepEqual(itemLabels(wizard), BUILDS.map(build => build.label));
+
+	press(wizard, 'return');
+	loader.update();
+	assert.equal(requests[2].list, 'contents');
+	assert.deepEqual(requests[2].request, { source: 'remote', region: 'eu', product: 'wow_classic_era', version: '1.15.9.1' });
+});
+
+test('the whole dialog works with real key presses', { timeout: 20000 }, async () => {
+	const input = new PassThrough();
+	const output = Object.assign(new PassThrough(), { columns: 100, rows: 40, isTTY: true });
+	let screen = '';
+	output.on('data', data => screen += data);
+
+	const run = async list => list === 'builds' ? BUILDS : CONTENTS;
+	const answer = askExportOptions({ input, output, run });
+
+	const waitFor = async text => {
+		while (!stripVTControlCharacters(screen).includes(text))
+			await new Promise(resolve => setTimeout(resolve, 5));
+
+		screen = '';
+	};
+
+	const steps = [
+		['Where are the game files?', '\x1b[B\r'],
+		['Which region?', '\r'],
+		['Which build?', '\x1b[B\r'],
+		['What do you want to export?', ' \x1b[A\r'],
+		['Which maps?', 'kalim \x1b[B\r'],
+		['What should the terrain include?', '\x1b[F\r'],
+		['Export folder', 'D:\\a b\r'],
+		['already exist', '\r'],
+		['The same as a command', '\r']
+	];
+
+	for (const [text, keys] of steps) {
+		await waitFor(text);
+		input.write(keys);
+	}
+
+	const options = await answer;
+	assert.equal(options.product, 'wowf');
+	assert.deepEqual(options.maps, ['1']);
+	assert.equal(options.out, 'D:\\a b');
+	assert.equal(options.skipExisting, false);
+});
+
+test('Ctrl+C quits', { timeout: 20000 }, async () => {
+	const input = new PassThrough();
+	const output = Object.assign(new PassThrough(), { columns: 100, rows: 40, isTTY: true });
+	output.resume();
+	const answer = askExportOptions({ input, output, run: async list => list === 'builds' ? BUILDS : CONTENTS });
+	setTimeout(() => input.write('\x03'), 100);
+	assert.equal(await answer, null);
+});

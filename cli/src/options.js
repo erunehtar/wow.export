@@ -50,10 +50,14 @@ const EXPORT_FLAGS = {
 	...Object.fromEntries(Object.values(TERRAIN_FLAGS).map(flag => [flag, { type: 'boolean' }]))
 };
 
+// Used by interactive mode only, so not listed to the user.
+const INTERNAL_COMMANDS = ['contents'];
+
 const COMMANDS = {
 	builds: { ...GENERAL_FLAGS, ...SOURCE_FLAGS },
 	maps: { ...GENERAL_FLAGS, ...SOURCE_FLAGS, ...BUILD_FLAGS },
 	tables: { ...GENERAL_FLAGS, ...SOURCE_FLAGS, ...BUILD_FLAGS },
+	contents: { ...GENERAL_FLAGS, ...SOURCE_FLAGS, ...BUILD_FLAGS },
 	export: { ...GENERAL_FLAGS, ...SOURCE_FLAGS, ...BUILD_FLAGS, ...EXPORT_FLAGS },
 	cache: GENERAL_FLAGS
 };
@@ -183,4 +187,12 @@ const toArguments = options => {
 	return args;
 };
 
-module.exports = { COMMANDS, TERRAIN_FLAGS, parse, toSourceOptions, toExportOptions, toArguments };
+/**
+ * Quote arguments for a command line the user can copy.
+ * @param {string[]} args
+ */
+const formatCommand = args => ['wow.export-cli', ...args]
+	.map(arg => /^[\w.,:/\\=-]+$/.test(arg) ? arg : `"${arg}"`)
+	.join(' ');
+
+module.exports = { COMMANDS, INTERNAL_COMMANDS, TERRAIN_FLAGS, parse, toSourceOptions, toExportOptions, toArguments, formatCommand };
