@@ -10,7 +10,7 @@ const FIXED_ROWS = 16;
 const HELP = {
 	tick: '↑↓ move · Space/Enter tick · Tab to Confirm and back · ←→ change tab',
 	radio: '↑↓ move · Space/Enter choose · ←→ change tab',
-	text: 'Tab complete · Enter accept · ↑↓ change tab',
+	text: 'Enter accept · ↑↓ change tab',
 	export: 'Enter start · ←→ change tab'
 };
 
