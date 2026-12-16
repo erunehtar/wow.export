@@ -1,7 +1,9 @@
-require('./helper');
+const { createFolder } = require('./helper');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const incomplete = require('../src/incomplete');
+
+createFolder('data');
 
 const createResult = changes => ({ error: null, failedObjects: [], failedDoodads: [], ...changes });
 
