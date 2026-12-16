@@ -48,11 +48,12 @@ const chooseListfile = async () => {
 		if (!response.ok)
 			throw new Error(`HTTP ${response.status}`);
 	} catch (e) {
+		log.write('Checked the wow.export server for file names: %s', e.message);
 		if (stat) {
-			log.write('WARNING: The wow.export server is not available (%s); using the existing list of file names', e.message);
+			log.write('WARNING: The wow.export server is not available; using the existing list of file names');
 			config.listfileCacheRefresh = NEVER_REFRESH;
 		} else {
-			log.write('WARNING: The wow.export server is not available (%s); using the list of file names from GitHub', e.message);
+			log.write('WARNING: The wow.export server is not available; using the list of file names from GitHub');
 			config.enableBinaryListfile = false;
 		}
 	}
