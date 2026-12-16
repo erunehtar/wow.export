@@ -32,7 +32,7 @@ const FOLDERS = {
 const create = previous => new Wizard({
 	regions: [{ tag: 'eu', name: 'Europe' }, { tag: 'us', name: 'Americas' }],
 	locales: [{ value: 'enUS', label: 'English' }, { value: 'koKR', label: 'Korean' }, { value: 'deDE', label: 'German' }, { value: 'itIT', label: 'Italian' }],
-	previous: { cleanup: 'yes', ...previous },
+	previous,
 	checkPath: value => value === 'C:\\WoW' ? null : 'No installation',
 	listFolders: parent => FOLDERS[parent] ?? []
 });
@@ -74,22 +74,26 @@ const createAtMaps = () => {
 	return wizard;
 };
 
-test('clean-up is asked first, and only once', () => {
-	const options = { regions: [], locales: [] };
-	const wizard = new Wizard(options);
+test('clean-up is asked last, with the previous answer filled in', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'space', 'end', 'return', 'end', 'return', 'D:\\out', 'return', 'return');
 	assert.equal(wizard.tab, 'cleanup');
 	wizard.setCleanupSize('Right now: 3 files, 12 MB.');
 	assert.match(draw(wizard, { color: false }).join(' ').replace(/\s+/g, ' '), /14 days.*30 days.*Right now: 3 files, 12 MB\./);
 
 	press(wizard, 'down', 'return');
-	assert.equal(wizard.tab, 'source');
-	assert.equal(new Wizard({ ...options, previous: wizard.getAnswers() }).tab, 'source');
-	assert.equal(wizard.answers.cleanup, 'no');
+	assert.equal(wizard.tab, 'export');
+	assert.match(draw(wizard, { color: false }).join('\n'), /Clean-up  No/);
+	assert.equal(wizard.getExportOptions().clean, false);
+
+	const next = create(wizard.getAnswers());
+	assert.equal(next.tab, 'source');
+	assert.equal(next.answers.cleanup, 'no');
 });
 
 test('radio list: choosing goes on to the next question, then the next tab', () => {
 	const wizard = create();
-	assert.deepEqual(tabNames(wizard), ['cleanup', 'source', 'build', 'content', 'output', 'export']);
+	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'output', 'cleanup', 'export']);
 
 	press(wizard, 'down', 'space');
 	assert.equal(wizard.question.id, 'region');
@@ -160,8 +164,8 @@ test('text field: Tab completes at the text cursor, with quotes and forward slas
 	assert.equal(wizard.answers.localPath, 'C:/WoW/x');
 	assert.equal(wizard.cursor, 'C:/WoW/'.length);
 
-	press(wizard, 'shift+tab');
-	assert.equal(wizard.tab, 'cleanup');
+	press(wizard, 'down', 'shift+tab');
+	assert.equal(wizard.tab, 'source');
 });
 
 test('the folder of a drive keeps its separator', () => {
@@ -247,15 +251,15 @@ test('filter: ignores spaces, keeps ticks, Space still ticks, Esc clears and the
 test('tabs: arrows move freely and keep answers, tabs that do not apply are hidden', () => {
 	const wizard = createAtMaps();
 	press(wizard, 'space');
-	assert.deepEqual(tabNames(wizard), ['cleanup', 'source', 'build', 'content', 'maps', 'terrain', 'output', 'export']);
+	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'maps', 'terrain', 'output', 'cleanup', 'export']);
 
 	press(wizard, 'left', 'left', 'left');
 	assert.equal(wizard.tab, 'source');
 	press(wizard, 'right', 'right', 'down', 'space');
-	assert.deepEqual(tabNames(wizard), ['cleanup', 'source', 'build', 'content', 'maps', 'tables', 'terrain', 'output', 'export']);
+	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'maps', 'tables', 'terrain', 'output', 'cleanup', 'export']);
 
 	press(wizard, 'up', 'space');
-	assert.deepEqual(tabNames(wizard), ['cleanup', 'source', 'build', 'content', 'tables', 'output', 'export']);
+	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'tables', 'output', 'cleanup', 'export']);
 	press(wizard, 'space');
 	assert.deepEqual(wizard.answers.maps, ['0']);
 });
@@ -323,14 +327,14 @@ test('changing the source drops a build it does not have, and follows an update'
 
 test('export starts only once nothing is missing', () => {
 	const wizard = createAtMaps();
-	press(wizard, 'space', 'right', 'right', 'down');
+	press(wizard, 'space', 'right', 'right', 'down', 'right');
 	assert.equal(wizard.tab, 'export');
 	press(wizard, 'return');
 	assert.equal(wizard.outcome, null);
 	assert.match(wizard.message, /Output/);
 	assert.match(draw(wizard, { color: false }).join('\n'), /Output: Export folder Enter a folder/);
 
-	press(wizard, 'left', 'D:\\my exports', 'return', 'down', 'return');
+	press(wizard, 'left', 'left', 'D:\\my exports', 'return', 'down', 'return', 'return');
 	assert.equal(wizard.tab, 'export');
 	const text = draw(wizard, { columns: 400, rows: 60, color: false }).join('\n');
 	assert.match(text, /736 tiles/);
@@ -384,7 +388,7 @@ test('terrain: what an option needs is ticked and unticked with it', () => {
 
 test('previous answers are filled in again', () => {
 	const first = createAtMaps();
-	press(first, 'space', 'end', 'return', 'end', 'return', 'D:\\out', 'return', 'return');
+	press(first, 'space', 'end', 'return', 'end', 'return', 'D:\\out', 'return', 'return', 'return');
 	assert.equal(first.tab, 'export');
 
 	const second = create(JSON.parse(JSON.stringify(first.getAnswers())));
@@ -473,7 +477,6 @@ test('the whole dialog works with real key presses', { timeout: 20000 }, async (
 	};
 
 	const steps = [
-		['Delete old files', '\r'],
 		['Where are the game files?', '\x1b[B\r'],
 		['Which region?', '\r'],
 		['Which build?', '\x1b[B\r'],
@@ -482,6 +485,7 @@ test('the whole dialog works with real key presses', { timeout: 20000 }, async (
 		['What should the terrain include?', '\x1b[F\r'],
 		['Export folder', 'D:\\a b\r'],
 		['already exist', '\r'],
+		['Delete old files', '\r'],
 		['The same as a command', '\r']
 	];
 

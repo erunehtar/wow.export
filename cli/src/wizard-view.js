@@ -191,6 +191,7 @@ const drawExport = (wizard, width, height, style) => {
 
 	add('Folder', questions.out.value);
 	add('Existing', describeValue(questions.existing), 1);
+	add('Clean-up', describeValue(questions.cleanup), 1);
 	lines.push('', `${style('cyan', '>')} ${style(['bold', 'cyan'], 'Export')}`);
 
 	const command = wrap(formatCommand(toArguments(wizard.getExportOptions())), width - 2);

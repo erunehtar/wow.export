@@ -38,10 +38,6 @@ const listNames = names => names.length > 5 ? `${names.slice(0, 5).join(', ')} a
 const CLEANUP_NOTE = `Logs older than ${LOG_DAYS} days, and downloaded game files not used for ${DOWNLOAD_DAYS} days. Exports and settings are never touched.`;
 
 const createQuestions = (regions, checkPath) => ({
-	cleanup: {
-		tab: 'cleanup', type: 'radio', label: 'Delete old files of this tool after the export?', value: 'yes', note: CLEANUP_NOTE,
-		items: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No', hint: 'they take up more space over time' }]
-	},
 	source: {
 		tab: 'source', type: 'radio', label: 'Where are the game files?',
 		items: [
@@ -86,11 +82,14 @@ const createQuestions = (regions, checkPath) => ({
 	existing: {
 		tab: 'output', type: 'radio', label: 'What about files that already exist?', value: 'overwrite',
 		items: [{ value: 'overwrite', label: 'Overwrite them' }, { value: 'skip', label: 'Keep them', hint: 'continue an earlier export' }]
+	},
+	cleanup: {
+		tab: 'cleanup', type: 'radio', label: 'Delete old files of this tool after the export?', value: 'yes', note: CLEANUP_NOTE,
+		items: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No', hint: 'they take up more space over time' }]
 	}
 });
 
 const TABS = [
-	{ id: 'cleanup', label: 'Clean-up' },
 	{ id: 'source', label: 'Source' },
 	{ id: 'build', label: 'Build' },
 	{ id: 'content', label: 'Content' },
@@ -98,6 +97,7 @@ const TABS = [
 	{ id: 'tables', label: 'Tables', content: 'tables' },
 	{ id: 'terrain', label: 'Terrain', content: 'terrain' },
 	{ id: 'output', label: 'Output' },
+	{ id: 'cleanup', label: 'Clean-up' },
 	{ id: 'export', label: 'Export' }
 ];
 
@@ -119,7 +119,7 @@ class Wizard {
 		this.suggestions = []; // Folders that the typed path could be.
 		this.message = null;
 		this.outcome = null; // 'export' once the user starts it.
-		this.tab = 'cleanup';
+		this.tab = TABS[0].id;
 		this.questionIndex = 0;
 		this.cursor = 0;
 		this.filter = '';
@@ -130,8 +130,7 @@ class Wizard {
 			this.#restore(question, previous[id]);
 		}
 
-		// Asked once; after that it is out of the way, one tab to the left.
-		this.#enterTab(this.questions.cleanup.confirmed ? 'source' : 'cleanup');
+		this.#enterTab(this.tab);
 	}
 
 	#restore(question, value) {
