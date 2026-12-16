@@ -165,6 +165,7 @@ test('text field: spaces are text', () => {
 test('tick list: Space and Enter tick, only Confirm goes on', () => {
 	const wizard = createAtMaps();
 	assert.deepEqual(itemLabels(wizard), ['Eastern Kingdoms', 'Kalimdor', 'Zephras Isle']);
+	assert.match(draw(wizard, { color: false }).join('\n'), /Kalimdor  mapID 1, 988 tiles, folder kalimdor/);
 
 	press(wizard, 'return', 'down', 'space');
 	assert.deepEqual(wizard.answers.maps, ['0', '1']);

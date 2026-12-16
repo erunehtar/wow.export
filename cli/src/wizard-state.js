@@ -304,7 +304,7 @@ class Wizard {
 		this.#setItems(this.questions.maps, maps.filter(map => map.tiles > 0).map(map => ({
 			value: String(map.id),
 			label: map.name,
-			hint: `${map.tiles} ${map.tiles === 1 ? 'tile' : 'tiles'}, ${map.directory}`,
+			hint: `mapID ${map.id}, ${map.tiles} ${map.tiles === 1 ? 'tile' : 'tiles'}, folder ${map.directory}`,
 			search: `${map.name} ${map.directory} ${map.id}`,
 			tiles: map.tiles
 		})), id => maps.find(map => String(map.id) === id)?.name ?? this.questions.maps.names?.get(id) ?? id);
