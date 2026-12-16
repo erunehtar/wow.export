@@ -5,6 +5,7 @@ const log = require('./log');
 const REDRAW_INTERVAL = 100;
 const BAR_WIDTH = 24;
 const RATE_SAMPLES = 40;
+const ESTIMATE_FROM = 0.05; // Part of the work to finish before guessing how long the rest takes.
 const ESTIMATE_INTERVAL = 950; // Just under the one second between regular redraws.
 
 const LEVELS = { error: 0, warning: 1, info: 2, detail: 3 };
@@ -122,7 +123,7 @@ class ConsoleUI {
 	 */
 	startTasks(total, unit) {
 		this.phase = null;
-		this.tasks = { total, unit, done: 0, failed: 0, stopping: false, active: new Map(), finishTimes: [Date.now()], estimate: null, estimatedAt: 0 };
+		this.tasks = { total, unit, done: 0, failed: 0, stopping: false, active: new Map(), finishTimes: [], estimate: null, estimatedAt: 0 };
 		this.redrawTimer = this.isTerminal ? setInterval(() => this.#redraw(), 1000).unref() : null;
 		this.#scheduleDraw();
 	}
@@ -175,6 +176,7 @@ class ConsoleUI {
 	}
 
 	/**
+	 * Measured from the first finished task, so the time it took to get going does not count.
 	 * Changes once per second at most: following every redraw makes it jump too much to read.
 	 */
 	#estimateTimeLeft() {
@@ -197,7 +199,7 @@ class ConsoleUI {
 
 		if (stopping) {
 			parts.push(this.style('yellow', 'stopping'));
-		} else if (finishTimes.length > 1 && done < total) {
+		} else if (finishTimes.length > 1 && done >= total * ESTIMATE_FROM && done < total) {
 			parts.push(this.#estimateTimeLeft());
 		}
 
