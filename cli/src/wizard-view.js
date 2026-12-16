@@ -131,12 +131,16 @@ const drawListState = ({ status, progress, error }, width, style) => {
 
 const drawText = ({ question, cursor, suggestions }, width, height, style) => {
 	// Keep the text cursor visible when the text is longer than the window.
-	const available = width - 5;
+	const available = width - 7;
 	const start = Math.max(0, cursor - available + 1);
 	const text = question.value.slice(start, start + available);
 	const at = cursor - start;
 	const mark = style.hasColor ? style('inverse', text[at] ?? ' ') : `|${text[at] ?? ''}`;
-	const lines = [`  ${text.slice(0, at)}${mark}${text.slice(at + 1)}`];
+	const lines = [
+		`  ${style(['bold', 'cyan'], '>')} ${text.slice(0, at)}${mark}${text.slice(at + 1)}`,
+		'',
+		style('dim', truncate('    Type a path; press Tab to complete folder names', width))
+	];
 
 	if (suggestions.length > 0) {
 		const shown = suggestions.slice(0, Math.max(3, height - FIXED_ROWS));
