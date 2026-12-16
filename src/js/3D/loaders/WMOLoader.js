@@ -459,6 +459,16 @@ const WMOChunkHandlers = {
 			materialInfo[i] = { flags: data.readUInt8(), materialID: data.readUInt8() };
 	},
 
+	// MPY2 (Material Info, extended) [WMO Group]
+	// Replaces MOPY in newer WMOs; widened fields, materialID 0xFFFF = no material.
+	0x4D505932: function(data, chunkSize) {
+		const count = chunkSize / 4;
+		const materialInfo = this.materialInfo = new Array(count);
+
+		for (let i = 0; i < count; i++)
+			materialInfo[i] = { flags: data.readUInt16LE(), materialID: data.readUInt16LE() };
+	},
+
 	// MOC2 (Colors 2) [WMO Group]
 	0x4D4F4332: function(data, chunkSize) {
 		this.colors2 = data.readUInt8(chunkSize)

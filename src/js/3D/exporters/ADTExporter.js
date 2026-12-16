@@ -393,7 +393,8 @@ class ADTExporter {
 		const config = core.view.config;
 
 		const isRawExport = config.exportMapFormat === 'RAW';
-		const out = { type: isRawExport ? 'ADT_RAW' : 'ADT_OBJ', path: '' };
+		// failedObjects lists placed models that could not be exported (the tile is still written without them).
+		const out = { type: isRawExport ? 'ADT_RAW' : 'ADT_OBJ', path: '', failedObjects: [] };
 
 		const usePosix = config.pathFormat === 'posix';
 		const prefix = util.format('world/maps/%s/%s', this.mapDir, this.mapDir);
@@ -450,15 +451,15 @@ class ADTExporter {
 
 		const tilePrefix = prefix + '_' + this.tileID;
 
-		const maid = wdt.entries[this.tileIndex];
-		const rootFileDataID = maid.rootADT > 0 ? maid.rootADT : listfile.getByFilename(tilePrefix + '.adt');
-		const tex0FileDataID = maid.tex0ADT > 0 ? maid.tex0ADT : listfile.getByFilename(tilePrefix + '_tex0.adt');
-		const obj0FileDataID = maid.obj0ADT > 0 ? maid.obj0ADT : listfile.getByFilename(tilePrefix + '_obj0.adt');
-		const obj1FileDataID = maid.obj1ADT > 0 ? maid.obj1ADT : listfile.getByFilename(tilePrefix + '_obj1.adt');
+		const maid = wdt.entries?.[this.tileIndex];
+		const rootFileDataID = maid?.rootADT > 0 ? maid.rootADT : listfile.getByFilename(tilePrefix + '.adt');
+		const tex0FileDataID = maid?.tex0ADT > 0 ? maid.tex0ADT : listfile.getByFilename(tilePrefix + '_tex0.adt');
+		const obj0FileDataID = maid?.obj0ADT > 0 ? maid.obj0ADT : listfile.getByFilename(tilePrefix + '_obj0.adt');
+		const obj1FileDataID = maid?.obj1ADT > 0 ? maid.obj1ADT : listfile.getByFilename(tilePrefix + '_obj1.adt');
 
 		// Ensure we actually have the fileDataIDs for the files we need. LOD is not available on Classic.
-		if (rootFileDataID === 0 || tex0FileDataID === 0 || obj0FileDataID === 0 || obj1FileDataID === 0)
-			throw new Error('Missing fileDataID for ADT files: ' + [rootFileDataID, tex0FileDataID, obj0FileDataID].join(', '));
+		if (![rootFileDataID, tex0FileDataID, obj0FileDataID, obj1FileDataID].every(id => Number.isInteger(id) && id > 0))
+			throw new Error('Missing fileDataID for ADT files: ' + [rootFileDataID, tex0FileDataID, obj0FileDataID, obj1FileDataID].join(', '));
 
 		const rootFile = await casc.getFile(rootFileDataID);
 		const texFile = await casc.getFile(tex0FileDataID);
@@ -474,7 +475,7 @@ class ADTExporter {
 			await obj1File.writeToFile(path.join(dir, this.mapDir + "_" + this.tileID + '_obj1.adt'));
 
 			// LOD is not available on Classic.
-			if (maid.lodADT > 0) {
+			if (maid?.lodADT > 0) {
 				const lodFile = await casc.getFile(maid.lodADT);
 				await lodFile.writeToFile(path.join(dir, this.mapDir + "_" + this.tileID + '_lod.adt'));
 			}		
@@ -1372,6 +1373,7 @@ class ADTExporter {
 								DoodadSetNames: ''
 							});
 						} catch (e) {
+							out.failedObjects.push({ fileDataID, fileName, error: e });
 							log.write('Failed to export %s [%d]', fileName, fileDataID);
 							log.write('Error: %s', e);
 						}
@@ -1410,13 +1412,19 @@ class ADTExporter {
 								fileName = listfile.getByID(fileDataID);
 							}
 
+							const doodadSets = useADTSets ? objAdt.doodadSets : [model.doodadSet];
+
+							// Name the file after the doodad sets actually exported, so that placements
+							// with different sets never share a file.
+							const setSuffix = '_set' + [...new Set(doodadSets)].sort((a, b) => a - b).join('-');
+
 							if (!isRawExport) {
 								if (fileName !== undefined) {
 									// Replace WMO extension with OBJ.
-									fileName = ExportHelper.replaceExtension(fileName, '_set' + model.doodadSet + '.obj');
+									fileName = ExportHelper.replaceExtension(fileName, setSuffix + '.obj');
 								} else {
 									// Handle unknown WMO files.
-									fileName = listfile.formatUnknownFile(fileDataID, '_set' + model.doodadSet + '.obj');
+									fileName = listfile.formatUnknownFile(fileDataID, setSuffix + '.obj');
 								}
 							}
 
@@ -1426,7 +1434,6 @@ class ADTExporter {
 							else
 								modelPath = path.join(dir, path.basename(fileName));
 
-							const doodadSets = useADTSets ? objAdt.doodadSets : [model.doodadSet];
 							const cacheID = fileDataID + '-' + doodadSets.join(',');
 
 							if (!objectCache.has(cacheID)) {
@@ -1484,6 +1491,7 @@ class ADTExporter {
 								DoodadSetNames: doodadSets.map(e => doodadNames[e]).join(',')
 							});
 						} catch (e) {
+							out.failedObjects.push({ fileDataID, fileName, error: e });
 							log.write('Failed to export %s [%d]', fileName, fileDataID);
 							log.write('Error: %s', e);
 						}
