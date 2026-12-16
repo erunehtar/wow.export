@@ -7,17 +7,18 @@ const { completePath } = require('./complete-path');
 const CONFIRM = Symbol('confirm');
 const PAGE_SIZE = 10;
 
-// Label, and what it exports. Short enough for a window of 80 columns.
-const TERRAIN_ITEMS = {
-	wmo: ['Buildings (WMO)', 'OBJ: houses, castles, caves, bridges'],
-	wmoSets: ['Doodad sets', 'OBJ + CSV: furniture and props inside Buildings'],
-	m2: ['Objects (M2)', 'OBJ: trees, rocks, fences and other smaller models'],
-	collision: ['Collision', 'PHYS.OBJ: the solid parts of Buildings and Objects'],
-	liquids: ['Liquids', 'JSON: surfaces of water, lava and slime'],
-	placements: ['Placement lists', 'CSV: where Buildings and Objects stand on each tile'],
-	foliage: ['Foliage', 'OBJ: grass and small plants scattered on the ground'],
-	holes: ['Terrain holes', 'leaves openings in the ground, as for cave entrances']
-};
+// Hints are short enough for a window of 80 columns.
+// needs: does nothing without at least one of these. indent: shown as part of the item above.
+const TERRAIN_ITEMS = [
+	{ value: 'wmo', label: 'Buildings (WMO)', hint: 'OBJ: houses, castles, caves, bridges' },
+	{ value: 'wmoSets', label: 'Doodad sets', hint: 'OBJ + CSV: furniture and props inside Buildings', needs: ['wmo'], indent: 2 },
+	{ value: 'm2', label: 'Objects (M2)', hint: 'OBJ: trees, rocks, fences and other smaller models' },
+	{ value: 'collision', label: 'Collision', hint: 'PHYS.OBJ: the solid parts of Buildings and Objects', needs: ['wmo', 'm2'] },
+	{ value: 'placements', label: 'Placement lists', hint: 'CSV: where Buildings and Objects stand on each tile', needs: ['wmo', 'm2'] },
+	{ value: 'foliage', label: 'Foliage', hint: 'OBJ: grass and small plants scattered on the ground' },
+	{ value: 'liquids', label: 'Liquids', hint: 'JSON: surfaces of water, lava and slime' },
+	{ value: 'holes', label: 'Terrain holes', hint: 'leaves openings in the ground, as for cave entrances' }
+];
 
 // Just the ground. The command line has its own defaults, which include the models.
 const TERRAIN_TICKED = ['holes'];
@@ -61,7 +62,7 @@ const createQuestions = (regions, checkPath) => ({
 	terrain: {
 		tab: 'terrain', type: 'tick', label: 'What should the terrain include?',
 		note: 'The ground itself is always exported, as one OBJ per tile.',
-		items: Object.entries(TERRAIN_ITEMS).map(([value, [label, hint]]) => ({ value, label, hint })),
+		items: TERRAIN_ITEMS,
 		value: TERRAIN_TICKED,
 		canBeEmpty: true
 	},
@@ -520,10 +521,31 @@ class Wizard {
 			if (this.message === null)
 				this.#next();
 		} else {
-			question.value = question.value.includes(row.value)
-				? question.value.filter(value => value !== row.value)
-				: [...question.value, row.value];
+			this.#toggle(question, row);
 		}
+	}
+
+	/**
+	 * Tick or untick an item, along with what it needs or what needs it.
+	 */
+	#toggle(question, { value, needs = [] }) {
+		const before = question.value;
+		const isMet = (item, ticked) => !item.needs || item.needs.some(need => ticked.includes(need));
+
+		if (before.includes(value)) {
+			const ticked = before.filter(e => e !== value);
+			question.value = ticked.filter(e => isMet(question.items.find(item => item.value === e), ticked));
+		} else {
+			question.value = [...before, value, ...isMet({ needs }, before) || needs.length === 0 ? [] : needs];
+		}
+
+		const others = (from, to) => question.items.filter(item => item.value !== value && from.includes(item.value) && !to.includes(item.value)).map(item => item.label);
+		const added = others(question.value, before);
+		const removed = others(before, question.value);
+		if (added.length > 0)
+			this.message = `Also ticked, as it is needed: ${added.join(', ')}.`;
+		else if (removed.length > 0)
+			this.message = `Also unticked, as it needs this: ${removed.join(', ')}.`;
 	}
 
 	#setFilter(filter) {

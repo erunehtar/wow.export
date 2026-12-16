@@ -346,6 +346,29 @@ test('terrain: explains every choice at 80 columns, and keeps an earlier selecti
 	assert.deepEqual(create({ terrain: ['wmo', 'm2'] }).answers.terrain, ['wmo', 'm2']);
 });
 
+test('terrain: what an option needs is ticked and unticked with it', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'space', 'tab', 'return');
+	const toggle = label => {
+		press(wizard, 'home', ...Array(itemLabels(wizard).indexOf(label)).fill('down'), 'space');
+		return [...wizard.answers.terrain].sort();
+	};
+
+	assert.deepEqual(toggle('Doodad sets'), ['holes', 'wmo', 'wmoSets']);
+	assert.match(wizard.message, /Also ticked.*Buildings/);
+	assert.deepEqual(toggle('Collision'), ['collision', 'holes', 'wmo', 'wmoSets']);
+	assert.deepEqual(toggle('Objects (M2)'), ['collision', 'holes', 'm2', 'wmo', 'wmoSets']);
+	assert.equal(wizard.message, null);
+
+	assert.deepEqual(toggle('Buildings (WMO)'), ['collision', 'holes', 'm2']);
+	assert.match(wizard.message, /Also unticked.*Doodad sets\./);
+	assert.deepEqual(toggle('Objects (M2)'), ['holes']);
+	assert.deepEqual(toggle('Placement lists'), ['holes', 'm2', 'placements', 'wmo']);
+
+	const lines = draw(wizard, { columns: 80, color: false });
+	assert.ok(lines.some(line => line.startsWith('    [ ] Doodad sets    OBJ')), lines.join('\n'));
+});
+
 test('previous answers are filled in again', () => {
 	const first = createAtMaps();
 	press(first, 'space', 'end', 'return', 'end', 'return', 'D:\\out', 'return', 'return');

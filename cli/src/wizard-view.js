@@ -103,15 +103,17 @@ const drawList = (wizard, width, height, style) => {
 		lines.push(style('dim', '  No matches'));
 
 	// Short lists that explain their items do so in a column.
-	const labelWidth = question.filterable ? 0 : Math.max(...items.map(item => item.label.length));
+	const labelWidth = question.filterable ? 0 : Math.max(...items.map(item => item.label.length + (item.indent ?? 0)));
 
 	for (const item of shown) {
 		const isCurrent = rows[cursor] === item;
 		const isChosen = question.type === 'tick' ? question.value.includes(item.value) : question.value === item.value;
 		const box = question.type === 'tick' ? `[${isChosen ? 'x' : ' '}]` : `(${isChosen ? '•' : ' '})`;
-		const label = truncate(item.hint ? item.label.padEnd(labelWidth) : item.label, width - 6);
-		const hint = item.hint && width - 8 - label.length > 8 ? truncate(`  ${item.hint}`, width - 6 - label.length) : '';
-		lines.push(`${style('cyan', isCurrent ? '>' : ' ')} ${style(isChosen ? 'green' : null, box)} ${style(isCurrent ? 'cyan' : null, label)}${style('dim', hint)}`);
+		const indent = ' '.repeat(item.indent ?? 0);
+		const room = width - 6 - indent.length;
+		const label = truncate(item.hint ? item.label.padEnd(labelWidth - indent.length) : item.label, room);
+		const hint = item.hint && room - 2 - label.length > 8 ? truncate(`  ${item.hint}`, room - label.length) : '';
+		lines.push(`${style('cyan', isCurrent ? '>' : ' ')} ${indent}${style(isChosen ? 'green' : null, box)} ${style(isCurrent ? 'cyan' : null, label)}${style('dim', hint)}`);
 	}
 
 	if (items.length > visible)
