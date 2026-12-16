@@ -94,10 +94,18 @@ class TileProgress {
 	}
 }
 
+/**
+ * Why something failed, in words that make sense without knowing the app's code.
+ */
+const explainError = message => {
+	const key = message.match(/Missing decryption key (\w+)/)?.[1];
+	return key ? `encrypted, and its key is not public yet (${key.toUpperCase()})` : message;
+};
+
 const describeModel = ({ fileDataID, fileName, error }) => ({
 	fileDataID,
 	fileName: fileName ?? `unknown/${fileDataID}`,
-	error: error?.message ?? String(error)
+	error: explainError(error?.message ?? String(error))
 });
 
 /**
@@ -121,7 +129,7 @@ const exportTile = async (map, tileIndex, onStatus) => {
 		result.failedObjects = failedObjects.map(describeModel);
 	} catch (e) {
 		log.write('Failed to export tile %s of %s: %s', getTileID(tileIndex), map.name, e.stack);
-		result.error = e.message;
+		result.error = explainError(e.message);
 	}
 
 	try {
@@ -130,10 +138,10 @@ const exportTile = async (map, tileIndex, onStatus) => {
 		result.error ??= e.message;
 	}
 
-	result.failedDoodads = hooks.takeFailedDoodads();
+	result.failedDoodads = hooks.takeFailedDoodads().map(doodad => ({ ...doodad, error: explainError(doodad.error) }));
 	return result;
 };
 
 const clearCache = () => requireApp('3D/exporters/ADTExporter').clearCache();
 
-module.exports = { applyOptions, exportTile, clearCache, getTileID, getPlacementFile, TERRAIN_DEFAULTS, TERRAIN_OPTIONS };
+module.exports = { explainError, applyOptions, exportTile, clearCache, getTileID, getPlacementFile, TERRAIN_DEFAULTS, TERRAIN_OPTIONS };

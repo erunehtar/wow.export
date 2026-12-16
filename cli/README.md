@@ -33,6 +33,10 @@ Files go to `<out>/<product>/<version>/`.
 
 - **Exit codes:** 0 success, 1 something failed, 2 wrong arguments, 130 cancelled. Failed tiles and
   models are listed at the end; the rest of the export is still complete.
+- **Encrypted data:** Blizzard encrypts some content that is not released yet. Table rows whose key is
+  not public are left out and listed at the end, which does not count as a failure. Encrypted models
+  are listed as failed. Exporting again once a key is published adds them, so the same version can
+  give more data later.
 - **Output:** results go to stdout (`--json` for JSON), progress and messages to stderr.
 - **Ctrl+C** finishes the tiles in progress and stops. Press it again to quit at once.
 - **`--skip-existing`** continues an export that was stopped or had failures.

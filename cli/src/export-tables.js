@@ -20,10 +20,27 @@ const toLua = (csv, buildLabel) => {
 };
 
 /**
+ * Blizzard encrypts some rows, mostly of unreleased content. The app leaves out those it has no
+ * key for and only says so in the log.
+ * @param {object} reader A parsed WDCReader.
+ * @returns {{rows: number, keys: string[]}} The rows left out and the keys they need.
+ */
+const getEncryptedRows = ({ sections }) => {
+	if (!Array.isArray(sections) || sections.some(section => typeof section.isEncrypted !== 'boolean'))
+		throw new Error('WDCReader no longer marks encrypted sections; cli/src/export-tables.js needs updating');
+
+	const encrypted = sections.filter(section => section.isEncrypted).map(section => section.header);
+	return {
+		rows: encrypted.reduce((sum, header) => sum + header.recordCount + (header.copyTableCount ?? 0), 0),
+		keys: [...new Set(encrypted.map(header => header.tactKeyHash.toString(16).toUpperCase().padStart(16, '0')))]
+	};
+};
+
+/**
  * @param {string} table
  * @param {string} locale
  * @param {{outDir: string, format: string, buildLabel: string}} options
- * @returns {Promise<{status: 'exported'|'skipped'|'missing', reason?: string, file: string}>}
+ * @returns {Promise<{status: 'exported'|'skipped'|'missing', reason?: string, file: string, encrypted?: {rows: number, keys: string[]}}>}
  */
 const exportTable = async (table, locale, { outDir, format, buildLabel }) => {
 	const core = requireApp('core');
@@ -51,9 +68,10 @@ const exportTable = async (table, locale, { outDir, format, buildLabel }) => {
 		const reader = new WDCReader(`DBFilesClient/${table}.db2`);
 		await reader.parse();
 
+		const encrypted = getEncryptedRows(reader);
 		const rows = reader.getAllRows();
 		if (rows.size === 0)
-			return { status: 'missing', reason: 'table is empty', file };
+			return { status: 'missing', reason: encrypted.rows > 0 ? 'all rows are encrypted' : 'table is empty', file, encrypted };
 
 		// ID goes first.
 		const headers = [...reader.schema.keys()];
@@ -79,10 +97,10 @@ const exportTable = async (table, locale, { outDir, format, buildLabel }) => {
 			await fsp.rm(csvFile);
 		}
 
-		return { status: 'exported', file };
+		return { status: 'exported', file, encrypted };
 	} finally {
 		casc.locale = previousLocale;
 	}
 };
 
-module.exports = { exportTable, toLua, FORMATS };
+module.exports = { exportTable, getEncryptedRows, toLua, FORMATS };

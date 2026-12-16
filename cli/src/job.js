@@ -37,7 +37,7 @@ const createSummary = () => ({
 	version: null,
 	outDir: null,
 	cancelled: false,
-	tables: { total: 0, exported: 0, skipped: 0, missing: [], failed: [] },
+	tables: { total: 0, exported: 0, skipped: 0, missing: [], failed: [], encrypted: [] },
 	tiles: { total: 0, exported: 0, failed: [] },
 	failedModels: [],
 	durationMs: 0,
@@ -74,7 +74,10 @@ const exportTables = async (options, { tables, locales, buildLabel, outDir }, { 
 			ui.setActivity('main', `table ${name}`);
 
 			try {
-				const { status, reason } = await exportTable(table, locale, { outDir, format: options.format, buildLabel });
+				const { status, reason, encrypted } = await exportTable(table, locale, { outDir, format: options.format, buildLabel });
+				if (encrypted?.rows > 0)
+					summary.tables.encrypted.push({ table, locale, ...encrypted });
+
 				if (status === 'exported') {
 					summary.tables.exported++;
 				} else if (status === 'skipped') {
@@ -345,6 +348,19 @@ const printSummary = (summary, ui) => {
 
 	if (tables.failed.length > 0)
 		printList(`Failed tables (${tables.failed.length})`, tables.failed.map(e => `${e.table} (${e.locale}): ${e.error}`));
+
+	// Not a failure: nobody can read these rows, and the rest of the table is complete.
+	if (tables.encrypted.length > 0) {
+		ui.warn('Some table rows are encrypted and their keys are not public yet, so they are missing. Export again later to get them:');
+		for (const { table, locale, rows, keys } of tables.encrypted.slice(0, MAX_LISTED))
+			ui.warn(`  ${table} (${locale}): ${pluralize(rows, 'row')}, ${keys.length === 1 ? 'key' : 'keys'} ${keys.join(', ')}`);
+
+		if (tables.encrypted.length > MAX_LISTED)
+			ui.warn(`  ... and ${tables.encrypted.length - MAX_LISTED} more, see the log`);
+
+		for (const { table, locale, rows, keys } of tables.encrypted.slice(MAX_LISTED))
+			log.append('warning', `  ${table} (${locale}): ${pluralize(rows, 'row')}, keys ${keys.join(', ')}`);
+	}
 
 	const parts = [];
 	if (tiles.total > 0)
