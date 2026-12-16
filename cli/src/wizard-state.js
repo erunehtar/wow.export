@@ -33,8 +33,8 @@ const createQuestions = (regions, locales, checkPath) => ({
 	source: {
 		tab: 'source', type: 'radio', label: 'Where are the game files?',
 		items: [
-			{ value: 'local', label: 'On this computer', hint: 'an installed World of Warcraft' },
-			{ value: 'remote', label: 'Download', hint: 'from Blizzard\'s servers' }
+			{ value: 'local', label: 'Local (on this computer)', hint: 'an install of World of Warcraft' },
+			{ value: 'remote', label: 'Remote (download)', hint: 'from Blizzard\'s CDN servers' }
 		]
 	},
 	localPath: {
