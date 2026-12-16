@@ -5,6 +5,7 @@ const log = require('./log');
 const REDRAW_INTERVAL = 100;
 const BAR_WIDTH = 24;
 const RATE_SAMPLES = 40;
+const ESTIMATE_INTERVAL = 950; // Just under the one second between regular redraws.
 
 const LEVELS = { error: 0, warning: 1, info: 2, detail: 3 };
 
@@ -121,7 +122,7 @@ class ConsoleUI {
 	 */
 	startTasks(total, unit) {
 		this.phase = null;
-		this.tasks = { total, unit, done: 0, failed: 0, stopping: false, active: new Map(), finishTimes: [Date.now()] };
+		this.tasks = { total, unit, done: 0, failed: 0, stopping: false, active: new Map(), finishTimes: [Date.now()], estimate: null, estimatedAt: 0 };
 		this.redrawTimer = this.isTerminal ? setInterval(() => this.#redraw(), 1000).unref() : null;
 		this.#scheduleDraw();
 	}
@@ -173,6 +174,21 @@ class ConsoleUI {
 		this.phase = null;
 	}
 
+	/**
+	 * Changes once per second at most: following every redraw makes it jump too much to read.
+	 */
+	#estimateTimeLeft() {
+		const { tasks } = this;
+		const now = Date.now();
+		if (tasks.estimate === null || now - tasks.estimatedAt >= ESTIMATE_INTERVAL) {
+			const average = (now - tasks.finishTimes[0]) / (tasks.finishTimes.length - 1);
+			tasks.estimate = `about ${formatDuration(average * (tasks.total - tasks.done))} left`;
+			tasks.estimatedAt = now;
+		}
+
+		return tasks.estimate;
+	}
+
 	#formatProgress() {
 		const { total, unit, done, failed, stopping, finishTimes } = this.tasks;
 		const filled = total === 0 ? BAR_WIDTH : Math.floor(done / total * BAR_WIDTH);
@@ -182,8 +198,7 @@ class ConsoleUI {
 		if (stopping) {
 			parts.push(this.style('yellow', 'stopping'));
 		} else if (finishTimes.length > 1 && done < total) {
-			const average = (Date.now() - finishTimes[0]) / (finishTimes.length - 1);
-			parts.push(`about ${formatDuration(average * (total - done))} left`);
+			parts.push(this.#estimateTimeLeft());
 		}
 
 		if (failed > 0)
