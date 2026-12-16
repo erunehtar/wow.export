@@ -155,8 +155,8 @@ test('registry: one owner, everyone else waits for the result', async () => {
 	registry.settle('a', null);
 	assert.deepEqual(await waiting, { error: null });
 
-	assert.equal(await registry.claim('b', 1), null);
-	assert.deepEqual(registry.abandon(1, 'worker died'), ['b']);
+	assert.equal(await registry.claim('b', 1, { fileDataID: 5 }), null);
+	assert.deepEqual(registry.abandon(1, 'worker died'), [{ fileDataID: 5 }]);
 	assert.deepEqual(await registry.claim('b', 2), { error: 'worker died' });
 	assert.deepEqual(await registry.claim('a', 2), { error: null });
 });

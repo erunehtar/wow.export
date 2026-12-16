@@ -18,6 +18,36 @@ const replaceModule = (name, exports) => {
 	require.cache[file] = module;
 };
 
+/**
+ * The addon's "data" returns a new buffer over the whole file each time it is read, which the app
+ * does for every file name it looks up. V8 counts each as newly used memory and keeps collecting
+ * garbage. One buffer per mapping will do.
+ */
+const reuseMappedData = MmapObject => class extends MmapObject {
+	#data = null;
+
+	get data() {
+		return this.#data ??= super.data;
+	}
+
+	mapFile(...args) {
+		this.#data = null;
+		return super.mapFile(...args);
+	}
+
+	mapAnonymous(...args) {
+		this.#data = null;
+		return super.mapAnonymous(...args);
+	}
+
+	unmap() {
+		this.#data = null;
+		return super.unmap();
+	}
+};
+
+let mmap = null;
+
 const redirectNativeModules = () => {
 	const expected = path.join(REPO_ROOT, 'mmap.node');
 	const resolveFilename = Module._resolveFilename;
@@ -34,9 +64,15 @@ const redirectNativeModules = () => {
 		return MMAP_BINARY;
 	};
 
-	// Only used to write textures, which the CLI never does.
+	// webp-wasm is only used to write textures, which the CLI never does.
 	Module._load = function (request, ...args) {
-		return request === 'webp-wasm' ? {} : load.call(this, request, ...args);
+		if (request === 'webp-wasm')
+			return {};
+
+		if (request === expected)
+			return mmap ??= { MmapObject: reuseMappedData(load.call(this, request, ...args).MmapObject) };
+
+		return load.call(this, request, ...args);
 	};
 };
 

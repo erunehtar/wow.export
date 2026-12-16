@@ -18,6 +18,8 @@ const CHUNK_CPOS = 0x534F5043;
 const CHUNK_CNML = 0x4C4D4E43;
 const CHUNK_CINX = 0x584E4943;
 
+const describeFile = fileDataID => requireApp('casc/listfile').getByIDOrUnknown(fileDataID);
+
 const state = {
 	registry: new ModelRegistry(),
 	exportPlacements: true,
@@ -55,11 +57,12 @@ const wrap = (owner, ownerName, method, createWrapper) => {
 /**
  * Export each model once per run. A failure is remembered too and repeated to every other user.
  */
-const exportOnce = original => async function (out, ...args) {
+const exportOnce = (original, getID = exporter => exporter.fileDataID) => async function (out, ...args) {
 	const { registry } = state;
 	const key = out.toLowerCase();
 
-	const previous = await registry.claim(key);
+	const fileDataID = getID(this);
+	const previous = await registry.claim(key, undefined, { fileDataID, fileName: describeFile(fileDataID) });
 	if (previous !== null) {
 		if (previous.error !== null)
 			throw new Error(previous.error);
@@ -158,7 +161,7 @@ const recordFailedDoodads = (wmo, doodadSetMask, placementFile, reasons, listfil
 	for (const fileDataID of missing) {
 		state.failedDoodads.push({
 			fileDataID,
-			fileName: listfile.getByIDOrUnknown(fileDataID),
+			fileName: describeFile(fileDataID),
 			error: reasons.get(fileDataID) ?? 'unknown error, see the log',
 			wmoFile: placementFile
 		});
@@ -248,7 +251,7 @@ const install = () => {
 	wrap(M3Loader.prototype, 'M3Loader', 'fourCCToString', original => original);
 	wrap(M3Loader.prototype, 'M3Loader', 'parseChunk_M3CL', () => parseM3Collision);
 
-	wrap(M2Exporter.prototype, 'M2Exporter', 'exportAsOBJ', exportOnce);
+	wrap(M2Exporter.prototype, 'M2Exporter', 'exportAsOBJ', original => exportOnce(original));
 
 	wrap(M3Exporter.prototype, 'M3Exporter', 'exportAsOBJ', original => exportOnce(async function (out, exportCollision, ...args) {
 		await original.call(this, out, exportCollision, ...args);
@@ -274,7 +277,7 @@ const install = () => {
 
 		if (core.view.config.modelsExportCollision)
 			await writeWMOCollision(this.wmo, out, tools());
-	}));
+	}, exporter => exporter.wmo.fileDataID));
 };
 
 module.exports = { install, configure, takeFailedDoodads };

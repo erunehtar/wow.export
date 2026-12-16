@@ -32,7 +32,7 @@ Export
   --locale <list|all>       table languages (default: enUS)
   --format <csv|lua>        table format (default: csv)
   --skip-existing           keep files that already exist
-  --jobs <count>            tiles to export at the same time
+  --jobs <count>            tiles to export at the same time (default: automatic)
 
 Terrain contents; prefix with no- to leave out, for example --no-export-m2
   --export-wmo  --export-wmo-sets  --export-m2  --export-collision

@@ -11,6 +11,7 @@ const incomplete = require('./incomplete');
 const { exportTable } = require('./export-tables');
 const { pluralize, formatDuration } = require('./ui');
 const { UsageError, EXIT } = require('./errors');
+const { WorkerPool, getDefaultJobs } = require('./pool');
 
 /**
  * @typedef {object} ExportOptions
@@ -28,7 +29,7 @@ const { UsageError, EXIT } = require('./errors');
  * @property {object} terrain See TERRAIN_DEFAULTS.
  * @property {string} out
  * @property {boolean} skipExisting
- * @property {number} jobs
+ * @property {number} [jobs] Default: depends on the computer; see pool.js.
  */
 
 const createSummary = () => ({
@@ -62,7 +63,7 @@ class ModelFailures {
 	}
 }
 
-const exportTables = async (options, { tables, locales, buildLabel, outDir }, { ui, summary, signal }) => {
+const exportTables = async (options, { tables, locales, buildLabel, outDir }, { ui, summary, interrupt: { signal } }) => {
 	const single = locales.length === 1;
 	for (const table of tables) {
 		for (const locale of locales) {
@@ -109,7 +110,7 @@ const runInProcess = async (tiles, { onStatus, onResult, signal }) => {
 	}
 };
 
-const exportTerrain = async (options, { tiles, outDir, build }, { ui, summary, signal }) => {
+const exportTerrain = async (options, { tiles, maps, outDir, build }, { ui, summary, interrupt }) => {
 	const failures = new ModelFailures();
 
 	const onStatus = (slot, tile, text) => ui.setActivity(slot, `${tile.name}  ${text}`);
@@ -117,7 +118,7 @@ const exportTerrain = async (options, { tiles, outDir, build }, { ui, summary, s
 	const onResult = async (slot, tile, result) => {
 		ui.setActivity(slot, null);
 
-		for (const model of [...result.failedObjects, ...result.failedDoodads]) {
+		for (const model of [...result.failedObjects, ...result.failedDoodads, ...result.failedModels ?? []]) {
 			if (failures.add(model, tile.name))
 				ui.error(`Model ${model.fileName} [${model.fileDataID}]: ${model.error}`);
 		}
@@ -135,14 +136,52 @@ const exportTerrain = async (options, { tiles, outDir, build }, { ui, summary, s
 		ui.finishTask(tile.name, failed);
 	};
 
-	const settings = {
+	const { signal } = interrupt;
+	const exportOptions = { outDir, overwrite: !options.skipExisting, terrain: options.terrain };
+	const hookOptions = {
 		exportPlacements: options.terrain.placements,
 		incompleteFiles: options.skipExisting ? incomplete.getFiles() : []
 	};
 
+	const jobs = Math.min(options.jobs ?? getDefaultJobs(tiles.length), tiles.length);
 	try {
-		hooks.configure(settings);
-		await runInProcess(tiles, { onStatus, onResult, signal });
+		if (jobs === 1) {
+			terrain.applyOptions(exportOptions);
+			hooks.configure(hookOptions);
+			await runInProcess(tiles, { onStatus, onResult, signal });
+			return;
+		}
+
+		// Workers read what this process has downloaded.
+		await cache.flush();
+		log.flush();
+		ui.setActivity('main', `starting ${jobs} workers`);
+
+		const pool = new WorkerPool(tiles, {
+			jobs,
+			outDir,
+			signal,
+			onStatus: (slot, tile, text) => {
+				ui.setActivity('main', null);
+				onStatus(slot, tile, text);
+			},
+			onResult,
+			onLog: entry => ui.showLogEntry(entry),
+			setup: {
+				logFile: log.file,
+				verbose: ui.verbose,
+				source: { source: options.source, localPath: options.localPath, region: options.region },
+				builds: session.getRawBuilds(),
+				buildIndex: build.index,
+				useBinaryListfile: session.usesBinaryListfile(),
+				maps,
+				export: exportOptions,
+				hooks: hookOptions
+			}
+		});
+
+		interrupt.onQuit(() => pool.kill());
+		await pool.run();
 	} finally {
 		terrain.clearCache();
 		summary.failedModels = failures.toJSON();
@@ -175,13 +214,16 @@ const listTiles = (maps, selected = []) => {
 /**
  * First Ctrl+C: stop after the work in progress. Second: quit at once.
  */
-const handleInterrupt = (ui, onQuit) => {
+const handleInterrupt = ui => {
 	const controller = new AbortController();
+	const quitHandlers = [];
 	let working = false;
 
 	const onInterrupt = () => {
 		if (!working || controller.signal.aborted) {
-			onQuit();
+			for (const handler of quitHandlers)
+				handler();
+
 			ui.close();
 			log.close();
 			process.exit(EXIT.CANCELLED);
@@ -195,6 +237,7 @@ const handleInterrupt = (ui, onQuit) => {
 	process.on('SIGINT', onInterrupt);
 	return {
 		signal: controller.signal,
+		onQuit: handler => quitHandlers.push(handler),
 		startWork: () => working = true,
 		release: () => process.off('SIGINT', onInterrupt)
 	};
@@ -213,7 +256,8 @@ const runExport = async (options, ui) => {
 	const summary = createSummary();
 	let outDir = null;
 
-	const interrupt = handleInterrupt(ui, () => outDir && output.removeTempFiles(outDir));
+	const interrupt = handleInterrupt(ui);
+	interrupt.onQuit(() => outDir && output.removeTempFiles(outDir));
 	const stopReporting = session.reportLoading(text => ui.setPhase(text));
 
 	try {
@@ -249,10 +293,10 @@ const runExport = async (options, ui) => {
 		interrupt.startWork();
 		ui.startTasks(summary.tables.total + summary.tiles.total, tiles.length === 0 ? 'tables' : tables.length === 0 ? 'tiles' : 'items');
 
-		const context = { ui, summary, signal: interrupt.signal };
+		const context = { ui, summary, interrupt };
 		await exportTables(options, { tables, locales, buildLabel: build.label, outDir }, context);
 		if (tiles.length > 0 && !interrupt.signal.aborted)
-			await exportTerrain(options, { tiles, outDir, build }, context);
+			await exportTerrain(options, { tiles, maps, outDir, build }, context);
 
 		await cache.flush();
 	} finally {

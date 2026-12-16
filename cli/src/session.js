@@ -10,6 +10,7 @@ const { UsageError } = require('./errors');
 const { requireApp } = host;
 
 const DAY = 24 * 60 * 60 * 1000;
+const LISTFILE_INDEX = 'listfile-id-index.dat';
 const LISTFILE_TIMEOUT = 8000;
 const NEVER_REFRESH = 1e6; // Days
 
@@ -38,14 +39,12 @@ const reportLoading = onStep => {
 const chooseListfile = async () => {
 	const { config } = core.view;
 	const { CACHE } = requireApp('constants');
-	const indexFile = 'listfile-id-index.dat';
-
-	const stat = fs.statSync(path.join(CACHE.DIR_LISTFILE, indexFile), { throwIfNoEntry: false });
+	const stat = fs.statSync(path.join(CACHE.DIR_LISTFILE, LISTFILE_INDEX), { throwIfNoEntry: false });
 	if (stat && Date.now() - stat.mtimeMs < config.listfileCacheRefresh * DAY)
 		return;
 
 	try {
-		const response = await fetch(util.format(config.listfileBinarySource, indexFile), { method: 'HEAD', signal: AbortSignal.timeout(LISTFILE_TIMEOUT) });
+		const response = await fetch(util.format(config.listfileBinarySource, LISTFILE_INDEX), { method: 'HEAD', signal: AbortSignal.timeout(LISTFILE_TIMEOUT) });
 		if (!response.ok)
 			throw new Error(`HTTP ${response.status}`);
 	} catch (e) {
@@ -66,8 +65,9 @@ const getRegions = () => {
 
 /**
  * @param {{source: string, localPath?: string, region?: string}} options
+ * @param {object[]} [builds] From getRawBuilds() of another process, instead of looking them up again.
  */
-const openSource = async ({ source, localPath, region }) => {
+const openSource = async ({ source, localPath, region }, builds) => {
 	core = host.start();
 	const { PATCH, BUILD } = requireApp('constants');
 
@@ -92,6 +92,14 @@ const openSource = async ({ source, localPath, region }) => {
 		throw new UsageError(`Unknown source: ${source}. Available: local, remote`);
 	}
 
+	if (builds) {
+		casc.builds = builds;
+		if (source === 'remote')
+			casc.host = region === 'cn' ? PATCH.HOST_CHINA : util.format(PATCH.HOST, region);
+
+		return;
+	}
+
 	await casc.init();
 	if (getBuilds().length === 0)
 		throw new Error(`No builds found ${source === 'local' ? `in ${localPath}` : `for region ${region}`}`);
@@ -109,6 +117,16 @@ const getBuilds = () => casc.getProductList().map(({ label, buildIndex }) => {
 		label
 	};
 });
+
+const getRawBuilds = () => casc.builds;
+
+/**
+ * Whether the list of file names in use is the app's binary one. All processes must use the same.
+ */
+const usesBinaryListfile = () => {
+	const { CACHE } = requireApp('constants');
+	return core.view.config.enableBinaryListfile && fs.existsSync(path.join(CACHE.DIR_LISTFILE, LISTFILE_INDEX));
+};
 
 const listBuilds = builds => builds.map(e => `  ${e.product} ${e.version}  (${e.label})`).join('\n');
 
@@ -139,18 +157,21 @@ const selectBuild = (builds, { build, product, version }) => {
 
 /**
  * @param {number} index
- * @param {{useStored?: boolean}} [options] useStored: the main process has prepared everything.
+ * @param {object} [options]
+ * @param {boolean} [options.useStored] The main process has prepared everything.
+ * @param {boolean} [options.useBinaryListfile] With useStored: usesBinaryListfile() of the main process.
  */
-const loadBuild = async (index, { useStored = false } = {}) => {
+const loadBuild = async (index, { useStored = false, useBinaryListfile = true } = {}) => {
 	const { config } = core.view;
 	await resources.load(config, useStored);
 	await resources.apply(config);
 
-	// The main process has just refreshed the listfile. Workers must not do so again.
-	if (useStored)
+	if (useStored) {
 		config.listfileCacheRefresh = NEVER_REFRESH;
-	else
+		config.enableBinaryListfile = useBinaryListfile;
+	} else {
 		await chooseListfile();
+	}
 
 	await casc.load(index);
 
@@ -330,6 +351,8 @@ module.exports = {
 	openSource,
 	getRegions,
 	getBuilds,
+	getRawBuilds,
+	usesBinaryListfile,
 	selectBuild,
 	loadBuild,
 	reportLoading,

@@ -6,17 +6,17 @@ class ModelRegistry {
 	/**
 	 * @param {string} key
 	 * @param {*} [owner] Who is asking; see abandon().
+	 * @param {{fileDataID: number, fileName: string}} [model] What the key stands for.
 	 * @returns {Promise<null|{error: string|null}>} null if the caller must export the model and
 	 * then call settle(); otherwise the result, once there is one.
 	 */
-	claim(key, owner = null) {
+	claim(key, owner = null, model = null) {
 		const existing = this.#models.get(key);
 		if (existing)
 			return existing.result;
 
 		const { promise, resolve } = Promise.withResolvers();
-		const model = { owner, settled: false, result: promise, resolve };
-		this.#models.set(key, model);
+		this.#models.set(key, { owner, model, settled: false, result: promise, resolve });
 		return Promise.resolve(null);
 	}
 
@@ -25,27 +25,27 @@ class ModelRegistry {
 	 * @param {string|null} error null if the model was exported.
 	 */
 	settle(key, error) {
-		const model = this.#models.get(key);
-		if (model && !model.settled) {
-			model.settled = true;
-			model.resolve({ error });
+		const entry = this.#models.get(key);
+		if (entry && !entry.settled) {
+			entry.settled = true;
+			entry.resolve({ error });
 		}
 	}
 
 	/**
 	 * Fail every model an owner was still working on.
-	 * @returns {string[]} Keys of those models.
+	 * @returns {object[]} Those models.
 	 */
 	abandon(owner, error) {
-		const keys = [];
-		for (const [key, model] of this.#models) {
-			if (model.owner === owner && !model.settled) {
+		const abandoned = [];
+		for (const [key, entry] of this.#models) {
+			if (entry.owner === owner && !entry.settled) {
 				this.settle(key, error);
-				keys.push(key);
+				abandoned.push(entry.model);
 			}
 		}
 
-		return keys;
+		return abandoned;
 	}
 }
 

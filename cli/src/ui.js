@@ -44,6 +44,7 @@ class ConsoleUI {
 		this.stream = stream;
 		this.isTerminal = Boolean(stream.isTTY) && process.env.TERM !== 'dumb';
 		this.color = this.isTerminal && (color ?? !process.env.NO_COLOR);
+		this.verbose = verbose;
 		this.threshold = verbose ? LEVELS.detail : quiet ? LEVELS.warning : LEVELS.info;
 
 		this.liveLines = 0;
@@ -51,7 +52,7 @@ class ConsoleUI {
 		this.tasks = null;
 		this.shownWarnings = new Set();
 
-		this.unsubscribe = log.subscribe(entry => this.#showLogEntry(entry));
+		this.unsubscribe = log.subscribe(entry => this.showLogEntry(entry));
 	}
 
 	style(format, text) {
@@ -83,8 +84,11 @@ class ConsoleUI {
 		this.#draw();
 	}
 
-	#showLogEntry({ level, message, reported }) {
-		if (this.threshold === LEVELS.detail)
+	/**
+	 * Show a line of the app's log, of this process or a worker, if it is worth it.
+	 */
+	showLogEntry({ level, message, reported }) {
+		if (this.verbose)
 			return this.#print(level === 'info' ? 'detail' : level, message);
 
 		// The same file can fail for many tiles; once is enough on screen.

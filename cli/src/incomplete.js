@@ -21,13 +21,13 @@ const getFiles = () => Object.entries(read()).flat(2);
 /**
  * Record the outcome of a tile.
  * @param {string} tileFile Placement file of the tile.
- * @param {{failedObjects: object[], failedDoodads: object[]}} result
+ * @param {{error: string|null, failedObjects: object[], failedDoodads: object[]}} result
  */
-const update = async (tileFile, { failedObjects, failedDoodads }) => {
+const update = async (tileFile, { error, failedObjects, failedDoodads }) => {
 	const entries = read();
 	if (failedObjects.length > 0 || failedDoodads.length > 0)
 		entries[tileFile] = [...new Set(failedDoodads.map(e => e.wmoFile))];
-	else if (tileFile in entries)
+	else if (error === null && tileFile in entries)
 		delete entries[tileFile];
 	else
 		return;
