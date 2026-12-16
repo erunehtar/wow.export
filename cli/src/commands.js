@@ -113,18 +113,18 @@ const tables = async (values, ui) => {
 };
 
 /**
- * Maps and tables at once, for interactive mode, which runs this in a process of its own. The
+ * Maps, tables and languages at once, for interactive mode, which runs this in a process of its own. The
  * app's modules can only open one build per process.
  */
 const contents = async (values, ui) => {
-	const { session } = await openBuild(values, ui);
+	const { session, build } = await openBuild(values, ui);
 	ui.setPhase('Reading maps');
 	const maps = (await session.addTiles(await session.getMaps()))
 		.map(({ id, directory, name, tiles }) => ({ id, directory, name, tiles: tiles.length }));
 	const tables = session.getTables();
 	await closeBuild(ui);
 
-	printJSON({ maps, tables });
+	printJSON({ maps, tables, locales: session.getLocales(build) });
 	return EXIT.SUCCESS;
 };
 

@@ -320,6 +320,34 @@ const resolveTables = names => {
 };
 
 /**
+ * Languages whose text is installed, from a build's tags, such as "Windows enUS speech?:Windows enUS text?".
+ */
+const parseInstalledLocales = (tags = '') => [...tags.matchAll(/\b([a-z]{2}[A-Z]{2}) text\b/g)].map(([, locale]) => locale);
+
+/**
+ * Languages that the tables of the loaded build come in. Files of those that are not installed
+ * are downloaded, also with a local installation.
+ * @param {{index: number}} build
+ * @returns {Array<{locale: string, installed: boolean}>}
+ */
+const getLocales = build => {
+	const { flags } = requireApp('casc/locale-flags');
+	const manifest = requireApp('casc/dbd-manifest');
+	const files = getTables().map(name => manifest.getByTableName(name));
+	const installed = parseInstalledLocales(casc.builds[build.index].Tags);
+
+	const previousLocale = casc.locale;
+	try {
+		return Object.keys(flags).filter(locale => {
+			casc.locale = flags[locale];
+			return files.some(file => casc.fileExists(file));
+		}).map(locale => ({ locale, installed: installed.includes(locale) }));
+	} finally {
+		casc.locale = previousLocale;
+	}
+};
+
+/**
  * @param {string[]} names Locale codes, or "all".
  */
 const resolveLocales = names => {
@@ -363,6 +391,8 @@ module.exports = {
 	resolveMaps,
 	getTables,
 	resolveTables,
+	parseInstalledLocales,
+	getLocales,
 	resolveLocales,
 	getOutputDirectory
 };

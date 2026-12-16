@@ -2,7 +2,7 @@ require('./helper');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
-const { selectBuild, getOutputDirectory } = require('../src/session');
+const { selectBuild, getOutputDirectory, parseInstalledLocales } = require('../src/session');
 const { UsageError } = require('../src/errors');
 
 const BUILDS = [
@@ -29,6 +29,11 @@ test('an unclear choice is an error, not a guess', () => {
 	assert.throws(() => selectBuild(BUILDS, {}), UsageError);
 	assert.throws(() => selectBuild(BUILDS, { build: 'Classic Era' }), /several builds/);
 	assert.equal(selectBuild([BUILDS[0]], {}).index, 0);
+});
+
+test('installed languages are those with text', () => {
+	assert.deepEqual(parseInstalledLocales('Windows x86_64 US? enUS speech?:Windows x86_64 US? enUS text?:Windows deDE text?'), ['enUS', 'deDE']);
+	assert.deepEqual(parseInstalledLocales(undefined), []);
 });
 
 test('output folder', () => {

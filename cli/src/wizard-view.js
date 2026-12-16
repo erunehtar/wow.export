@@ -181,7 +181,7 @@ const drawExport = (wizard, width, height, style) => {
 
 	if (answers.content.includes('tables')) {
 		add('Tables', describeValue(questions.tables));
-		add('Format', `${describeValue(questions.format)}, ${describeValue(questions.locale)}`, 1);
+		add('Format', `${describeValue(questions.format)}, ${describeValue(questions.locales)}`);
 	}
 
 	add('Folder', questions.out.value);

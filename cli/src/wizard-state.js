@@ -29,7 +29,7 @@ const listNames = names => names.length > 5 ? `${names.slice(0, 5).join(', ')} a
  * A question is a 'radio' (one answer), 'tick' (several) or 'text'.
  * value: the answer. confirmed: the user, now or in an earlier run, gave it.
  */
-const createQuestions = (regions, locales, checkPath) => ({
+const createQuestions = (regions, checkPath) => ({
 	source: {
 		tab: 'source', type: 'radio', label: 'Where are the game files?',
 		items: [
@@ -61,7 +61,7 @@ const createQuestions = (regions, locales, checkPath) => ({
 		canBeEmpty: true // Just the ground.
 	},
 	tables: { tab: 'tables', type: 'tick', label: 'Which tables?', list: 'contents', items: [], value: [], filterable: true },
-	locale: { tab: 'tables', type: 'radio', label: 'Which language?', items: locales, value: 'enUS', filterable: true },
+	locales: { tab: 'tables', type: 'tick', label: 'Which languages?', list: 'contents', items: [], value: ['enUS'], filterable: true },
 	format: {
 		tab: 'tables', type: 'radio', label: 'Which format?', value: 'csv',
 		items: [{ value: 'csv', label: 'CSV' }, { value: 'lua', label: 'Lua', hint: 'CSV text in a Lua string' }]
@@ -97,7 +97,8 @@ class Wizard {
 	 * @param {function(string): string[]} [options.listFolders] See complete-path.js.
 	 */
 	constructor({ regions, locales, previous = {}, checkPath = () => null, listFolders }) {
-		this.questions = createQuestions(regions, locales, checkPath);
+		this.questions = createQuestions(regions, checkPath);
+		this.localeNames = new Map(locales.map(({ value, label }) => [value, label]));
 		this.lists = { builds: { status: 'waiting' }, contents: { status: 'waiting' } };
 		this.listFolders = listFolders;
 		this.lastItem = null; // Where Tab goes back to from Confirm.
@@ -221,7 +222,7 @@ class Wizard {
 			tiles: [],
 			terrain: Object.fromEntries(Object.keys(TERRAIN_DEFAULTS).map(key => [key, answers.terrain.includes(key)])),
 			tables: hasTables ? answers.tables : [],
-			locales: [answers.locale],
+			locales: hasTables ? answers.locales : ['enUS'],
 			format: answers.format,
 			out: cleanPath(answers.out),
 			skipExisting: answers.existing === 'skip',
@@ -297,9 +298,9 @@ class Wizard {
 	}
 
 	/**
-	 * @param {{maps: Array<{id: number, name: string, directory: string, tiles: number}>, tables: string[]}} contents
+	 * @param {{maps: Array<{id: number, name: string, directory: string, tiles: number}>, tables: string[], locales: Array<{locale: string, installed: boolean}>}} contents
 	 */
-	setContents({ maps, tables }) {
+	setContents({ maps, tables, locales }) {
 		this.lists.contents = { status: 'ready' };
 
 		this.#setItems(this.questions.maps, maps.filter(map => map.tiles > 0).map(map => ({
@@ -311,6 +312,17 @@ class Wizard {
 		})), id => maps.find(map => String(map.id) === id)?.name ?? this.questions.maps.names?.get(id) ?? id);
 
 		this.#setItems(this.questions.tables, tables.map(name => ({ value: name, label: name })), name => name);
+
+		// The app downloads what an installation lacks, so every language can be chosen.
+		const isLocal = this.answers.source === 'local';
+		const getName = locale => this.localeNames.get(locale) ?? locale;
+		this.#setItems(this.questions.locales, [...locales]
+			.sort((a, b) => isLocal ? b.installed - a.installed : 0)
+			.map(({ locale, installed }) => ({
+				value: locale,
+				label: getName(locale),
+				hint: isLocal ? installed ? 'installed' : 'will be downloaded' : undefined
+			})), getName);
 	}
 
 	#setItems(question, items, getName) {

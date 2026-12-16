@@ -20,7 +20,8 @@ const CONTENTS = {
 		{ id: 36, name: 'Deadmines', directory: 'deadmines', tiles: 0 },
 		{ id: 2991, name: 'Zephras Isle', directory: '2991', tiles: 1 }
 	],
-	tables: ['AreaTable', 'Map', 'TaxiNodes']
+	tables: ['AreaTable', 'Map', 'TaxiNodes'],
+	locales: [{ locale: 'enUS', installed: false }, { locale: 'koKR', installed: false }, { locale: 'deDE', installed: true }]
 };
 
 const FOLDERS = {
@@ -31,7 +32,7 @@ const FOLDERS = {
 
 const create = previous => new Wizard({
 	regions: [{ tag: 'eu', name: 'Europe' }, { tag: 'us', name: 'Americas' }],
-	locales: [{ value: 'enUS', label: 'English' }, { value: 'deDE', label: 'German' }],
+	locales: [{ value: 'enUS', label: 'English' }, { value: 'koKR', label: 'Korean' }, { value: 'deDE', label: 'German' }, { value: 'itIT', label: 'Italian' }],
 	previous,
 	checkPath: value => value === 'C:\\WoW' ? null : 'No installation',
 	listFolders: parent => FOLDERS[parent] ?? []
@@ -247,6 +248,38 @@ test('tabs: arrows move freely and keep answers, tabs that do not apply are hidd
 	assert.deepEqual(wizard.answers.maps, ['0']);
 });
 
+test('languages: several can be ticked, and those not installed are marked', () => {
+	const choose = source => {
+		const wizard = create();
+		press(wizard, ...source);
+		wizard.setBuilds(BUILDS);
+		press(wizard, 'down', 'return');
+		wizard.setContents(CONTENTS);
+		press(wizard, 'down', 'space', 'tab', 'return', 'space', 'tab', 'return'); // Tables, AreaTable
+		assert.equal(wizard.question.id, 'locales');
+		return wizard;
+	};
+
+	const remote = choose(['down', 'return', 'return']);
+	assert.deepEqual(itemLabels(remote), ['English', 'Korean', 'German']);
+	assert.doesNotMatch(draw(remote, { color: false }).join('\n'), /installed|downloaded/);
+
+	const local = choose(['return', 'C:\\WoW', 'return']);
+	assert.deepEqual(itemLabels(local), ['German', 'English', 'Korean']);
+	const text = draw(local, { color: false }).join('\n');
+	assert.match(text, /\[ \] German  installed/);
+	assert.match(text, /\[x\] English  will be downloaded/);
+
+	press(local, 'space', 'tab', 'return');
+	assert.equal(local.question.id, 'format');
+	assert.deepEqual(local.getExportOptions().locales, ['enUS', 'deDE']);
+
+	// A language that another build lacks is dropped.
+	local.setContents({ ...CONTENTS, locales: [{ locale: 'enUS', installed: true }] });
+	assert.deepEqual(local.answers.locales, ['enUS']);
+	assert.match(local.message, /German/);
+});
+
 test('changing the build keeps what still exists and says what does not', () => {
 	const wizard = createAtMaps();
 	press(wizard, 'space', 'down', 'space', 'end', 'return');
@@ -257,7 +290,7 @@ test('changing the build keeps what still exists and says what does not', () => 
 	wizard.setListState('contents', { status: 'loading' });
 	assert.equal(wizard.isAnswered('maps'), false);
 
-	wizard.setContents({ maps: CONTENTS.maps.filter(map => map.id !== 1), tables: [] });
+	wizard.setContents({ maps: CONTENTS.maps.filter(map => map.id !== 1), tables: [], locales: CONTENTS.locales });
 	assert.deepEqual(wizard.answers.maps, ['0']);
 	assert.match(wizard.message, /Kalimdor/);
 	assert.equal(wizard.isAnswered('maps'), true);
@@ -324,7 +357,7 @@ test('damaged previous answers are ignored', () => {
 test('drawing fits the window and always shows the current tab', () => {
 	const maps = Array.from({ length: 300 }, (_, id) => ({ id, name: `A map with quite a long name ${id}`, directory: `folder${id}`, tiles: 5 }));
 	const wizard = createAtMaps();
-	wizard.setContents({ maps, tables: CONTENTS.tables });
+	wizard.setContents({ ...CONTENTS, maps });
 
 	for (const columns of [30, 50, 80, 160]) {
 		for (const [i, tab] of tabNames(wizard).entries()) {
