@@ -102,11 +102,14 @@ const drawList = (wizard, width, height, style) => {
 	if (items.length === 0)
 		lines.push(style('dim', '  No matches'));
 
+	// Short lists that explain their items do so in a column.
+	const labelWidth = question.filterable ? 0 : Math.max(...items.map(item => item.label.length));
+
 	for (const item of shown) {
 		const isCurrent = rows[cursor] === item;
 		const isChosen = question.type === 'tick' ? question.value.includes(item.value) : question.value === item.value;
 		const box = question.type === 'tick' ? `[${isChosen ? 'x' : ' '}]` : `(${isChosen ? '•' : ' '})`;
-		const label = truncate(item.label, width - 6);
+		const label = truncate(item.hint ? item.label.padEnd(labelWidth) : item.label, width - 6);
 		const hint = item.hint && width - 8 - label.length > 8 ? truncate(`  ${item.hint}`, width - 6 - label.length) : '';
 		lines.push(`${style('cyan', isCurrent ? '>' : ' ')} ${style(isChosen ? 'green' : null, box)} ${style(isCurrent ? 'cyan' : null, label)}${style('dim', hint)}`);
 	}
@@ -219,6 +222,8 @@ const draw = (wizard, { columns = 80, rows = 24, color = true }) => {
 			lines.push(style('dim', truncate(`  ${earlier.label} ${describeValue(earlier)}`, width)));
 
 		lines.push(`  ${style('bold', truncate(question.label, width - 2))}`, '');
+		if (question.note)
+			lines.push(...wrap(question.note, width - 2).map(line => style('dim', `  ${line}`)), '');
 
 		const list = question.list && wizard.lists[question.list];
 		if (question.type === 'text')

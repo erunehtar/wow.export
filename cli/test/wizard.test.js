@@ -6,7 +6,6 @@ const { stripVTControlCharacters } = require('util');
 const { Wizard, CONFIRM } = require('../src/wizard-state');
 const { draw } = require('../src/wizard-view');
 const { askExportOptions, ListLoader } = require('../src/interactive');
-const { TERRAIN_DEFAULTS } = require('../src/export-terrain');
 
 const BUILDS = [
 	{ product: 'wow_classic_era', version: '1.15.9.1', label: 'Classic Era 1.15.9.1' },
@@ -320,17 +319,31 @@ test('export starts only once nothing is missing', () => {
 
 	press(wizard, 'left', 'D:\\my exports', 'return', 'down', 'return');
 	assert.equal(wizard.tab, 'export');
-	const text = draw(wizard, { columns: 200, rows: 60, color: false }).join('\n');
+	const text = draw(wizard, { columns: 400, rows: 60, color: false }).join('\n');
 	assert.match(text, /736 tiles/);
-	assert.ok(text.includes('wow.export-cli export --source remote --region us --product wowf --maps 0 --out "D:\\my exports" --skip-existing'), text);
+	assert.ok(text.includes('wow.export-cli export --source remote --region us --product wowf --maps 0'), text);
+	assert.ok(text.includes('--no-export-wmo'), text);
+	assert.ok(text.includes('--out "D:\\my exports" --skip-existing'), text);
 
 	press(wizard, 'return');
 	assert.equal(wizard.outcome, 'export');
 	const options = wizard.getExportOptions();
 	assert.deepEqual(options.maps, ['0']);
 	assert.deepEqual(options.tables, []);
-	assert.deepEqual(options.terrain, TERRAIN_DEFAULTS);
+	assert.deepEqual(Object.keys(options.terrain).filter(key => options.terrain[key]), ['holes']);
 	assert.equal(options.skipExisting, true);
+});
+
+test('terrain: explains every choice at 80 columns, and keeps an earlier selection', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'space', 'tab', 'return');
+	const lines = draw(wizard, { columns: 80, color: false });
+	assert.ok(lines.some(line => line.includes('always exported, as one OBJ')));
+	const items = lines.filter(line => /\[[ x]\] .* {2}/.test(line.slice(2)) && !line.includes('→'));
+	assert.equal(items.length, 8);
+	assert.ok(items.every(line => !line.includes('…')), items.join('\n'));
+
+	assert.deepEqual(create({ terrain: ['wmo', 'm2'] }).answers.terrain, ['wmo', 'm2']);
 });
 
 test('previous answers are filled in again', () => {

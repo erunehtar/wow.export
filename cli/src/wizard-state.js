@@ -7,16 +7,20 @@ const { completePath } = require('./complete-path');
 const CONFIRM = Symbol('confirm');
 const PAGE_SIZE = 10;
 
-const TERRAIN_LABELS = {
-	wmo: 'Buildings (WMO)',
-	wmoSets: 'Doodad sets of buildings',
-	m2: 'Objects (M2)',
-	collision: 'Collision of buildings and objects',
-	liquids: 'Liquids',
-	placements: 'Placement lists',
-	foliage: 'Foliage',
-	holes: 'Terrain holes'
+// Label, and what it exports. Short enough for a window of 80 columns.
+const TERRAIN_ITEMS = {
+	wmo: ['Buildings (WMO)', 'OBJ: houses, castles, caves, bridges'],
+	wmoSets: ['Doodad sets', 'OBJ + CSV: furniture and props inside Buildings'],
+	m2: ['Objects (M2)', 'OBJ: trees, rocks, fences and other smaller models'],
+	collision: ['Collision', 'PHYS.OBJ: the solid parts of Buildings and Objects'],
+	liquids: ['Liquids', 'JSON: surfaces of water, lava and slime'],
+	placements: ['Placement lists', 'CSV: where Buildings and Objects stand on each tile'],
+	foliage: ['Foliage', 'OBJ: grass and small plants scattered on the ground'],
+	holes: ['Terrain holes', 'leaves openings in the ground, as for cave entrances']
 };
+
+// Just the ground. The command line has its own defaults, which include the models.
+const TERRAIN_TICKED = ['holes'];
 
 const simplify = text => text.toLowerCase().replace(/\s/g, '');
 
@@ -56,9 +60,10 @@ const createQuestions = (regions, checkPath) => ({
 	maps: { tab: 'maps', type: 'tick', label: 'Which maps?', list: 'contents', items: [], value: [], filterable: true },
 	terrain: {
 		tab: 'terrain', type: 'tick', label: 'What should the terrain include?',
-		items: Object.entries(TERRAIN_LABELS).map(([value, label]) => ({ value, label })),
-		value: Object.keys(TERRAIN_DEFAULTS).filter(key => TERRAIN_DEFAULTS[key]),
-		canBeEmpty: true // Just the ground.
+		note: 'The ground itself is always exported, as one OBJ per tile.',
+		items: Object.entries(TERRAIN_ITEMS).map(([value, [label, hint]]) => ({ value, label, hint })),
+		value: TERRAIN_TICKED,
+		canBeEmpty: true
 	},
 	tables: { tab: 'tables', type: 'tick', label: 'Which tables?', list: 'contents', items: [], value: [], filterable: true },
 	locales: { tab: 'tables', type: 'tick', label: 'Which languages?', list: 'contents', items: [], value: ['enUS'], filterable: true },
