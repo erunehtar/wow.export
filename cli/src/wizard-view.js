@@ -10,7 +10,7 @@ const FIXED_ROWS = 16;
 const HELP = {
 	tick: '↑↓ move · Space/Enter tick · Tab to Confirm and back · ←→ change tab',
 	radio: '↑↓ move · Space/Enter choose · ←→ change tab',
-	text: 'Enter accept · ↑↓ change tab',
+	text: 'Tab auto-completes the path · Enter accept · ↑↓ change tab',
 	export: 'Enter start · ←→ change tab'
 };
 
@@ -136,11 +136,7 @@ const drawText = ({ question, cursor, suggestions }, width, height, style) => {
 	const text = question.value.slice(start, start + available);
 	const at = cursor - start;
 	const mark = style.hasColor ? style('inverse', text[at] ?? ' ') : `|${text[at] ?? ''}`;
-	const lines = [
-		`  ${style(['bold', 'cyan'], '>')} ${text.slice(0, at)}${mark}${text.slice(at + 1)}`,
-		'',
-		style('dim', truncate('    Type a path; press Tab to complete folder names', width))
-	];
+	const lines = [`  ${style(['bold', 'cyan'], '>')} ${text.slice(0, at)}${mark}${text.slice(at + 1)}`];
 
 	if (suggestions.length > 0) {
 		const shown = suggestions.slice(0, Math.max(3, height - FIXED_ROWS));

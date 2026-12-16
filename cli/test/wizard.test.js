@@ -114,7 +114,7 @@ test('text field: Tab completes folders', () => {
 	const wizard = create();
 	press(wizard, 'return', 'tab');
 	assert.deepEqual(wizard.suggestions, ['C:', 'D:']);
-	assert.match(draw(wizard, { color: false }).join('\n'), /^  > \|[^]*press Tab to complete/m);
+	assert.match(draw(wizard, { color: false }).join('\n'), /^  > \|[^]*Tab auto-completes the path/m);
 
 	press(wizard, 'c', 'tab');
 	assert.equal(wizard.answers.localPath, 'C:\\');
