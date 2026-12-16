@@ -23,11 +23,18 @@ const CONTENTS = {
 	tables: ['AreaTable', 'Map', 'TaxiNodes']
 };
 
+const FOLDERS = {
+	'': ['C:', 'D:'],
+	'C:\\': ['$Recycle.Bin', 'WoW', 'Windows', 'Program Files', 'Program Files (x86)'],
+	'C:/': ['WoW']
+};
+
 const create = previous => new Wizard({
 	regions: [{ tag: 'eu', name: 'Europe' }, { tag: 'us', name: 'Americas' }],
 	locales: [{ value: 'enUS', label: 'English' }, { value: 'deDE', label: 'German' }],
 	previous,
-	checkPath: value => value === 'C:\\WoW' ? null : 'No installation'
+	checkPath: value => value === 'C:\\WoW' ? null : 'No installation',
+	listFolders: parent => FOLDERS[parent] ?? []
 });
 
 const NAMED = ['up', 'down', 'left', 'right', 'return', 'escape', 'tab', 'backspace', 'home', 'end', 'delete', 'pagedown'];
@@ -81,7 +88,7 @@ test('radio list: choosing goes on to the next question, then the next tab', () 
 	assert.deepEqual(wizard.getBuildsRequest(), { source: 'remote', region: 'us' });
 });
 
-test('text field: arrows move the text cursor, Tab leaves, Enter checks', () => {
+test('text field: arrows move the text cursor, Enter checks', () => {
 	const wizard = create();
 	press(wizard, 'return');
 	assert.equal(wizard.question.id, 'localPath');
@@ -89,11 +96,6 @@ test('text field: arrows move the text cursor, Tab leaves, Enter checks', () => 
 	press(wizard, '"C:\\oW"', 'left', 'left', 'left', 'W', 'home', 'right', 'end');
 	assert.equal(wizard.answers.localPath, '"C:\\WoW"');
 	assert.equal(wizard.tab, 'source');
-
-	press(wizard, 'tab');
-	assert.equal(wizard.tab, 'build');
-	press(wizard, 'shift+tab');
-	assert.equal(wizard.question.id, 'localPath');
 
 	press(wizard, 'return');
 	assert.equal(wizard.answers.localPath, 'C:\\WoW');
@@ -106,6 +108,52 @@ test('text field: arrows move the text cursor, Tab leaves, Enter checks', () => 
 
 	press(wizard, 'escape');
 	assert.equal(wizard.question.id, 'source');
+});
+
+test('text field: Tab completes folders', () => {
+	const wizard = create();
+	press(wizard, 'return', 'tab');
+	assert.deepEqual(wizard.suggestions, ['C:', 'D:']);
+
+	press(wizard, 'c', 'tab');
+	assert.equal(wizard.answers.localPath, 'C:\\');
+	assert.deepEqual(wizard.suggestions, []);
+
+	press(wizard, 'tab');
+	assert.deepEqual(wizard.suggestions, ['Program Files', 'Program Files (x86)', 'Windows', 'WoW']);
+	assert.match(draw(wizard, { color: false }).join('\n'), /Program Files \(x86\)/);
+
+	press(wizard, 'pro', 'tab');
+	assert.equal(wizard.answers.localPath, 'C:\\Program Files');
+	assert.equal(wizard.suggestions.length, 2);
+
+	press(wizard, 'x', 'tab');
+	assert.equal(wizard.answers.localPath, 'C:\\Program Filesx');
+	assert.equal(wizard.message, 'No folder starts like that.');
+
+	press(wizard, ...Array(14).fill('backspace'), 'wo', 'tab');
+	assert.equal(wizard.answers.localPath, 'C:\\WoW\\');
+	assert.equal(wizard.message, 'World of Warcraft found. Press Enter.');
+
+	press(wizard, 'return');
+	assert.equal(wizard.answers.localPath, 'C:\\WoW');
+	assert.equal(wizard.tab, 'build');
+});
+
+test('text field: Tab completes at the text cursor, with quotes and forward slashes', () => {
+	const wizard = create();
+	press(wizard, 'return', '"C:/w/x"', 'left', 'left', 'left', 'tab');
+	assert.equal(wizard.answers.localPath, 'C:/WoW/x');
+	assert.equal(wizard.cursor, 'C:/WoW/'.length);
+
+	press(wizard, 'shift+tab');
+	assert.equal(wizard.tab, 'source');
+});
+
+test('the folder of a drive keeps its separator', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'space', 'end', 'return', 'end', 'return', 'd', 'tab', 'return');
+	assert.equal(wizard.answers.out, 'D:\\');
 });
 
 test('text field: spaces are text', () => {
@@ -207,7 +255,7 @@ test('changing the source drops a build it does not have, and follows an update'
 
 test('export starts only once nothing is missing', () => {
 	const wizard = createAtMaps();
-	press(wizard, 'space', 'right', 'right', 'tab');
+	press(wizard, 'space', 'right', 'right', 'down');
 	assert.equal(wizard.tab, 'export');
 	press(wizard, 'return');
 	assert.equal(wizard.outcome, null);
@@ -257,8 +305,10 @@ test('drawing fits the window and always shows the current tab', () => {
 
 	for (const columns of [30, 50, 80, 160]) {
 		for (const [i, tab] of tabNames(wizard).entries()) {
-			while (wizard.tab !== tab)
-				press(wizard, i > tabNames(wizard).indexOf(wizard.tab) ? 'tab' : 'shift+tab');
+			while (wizard.tab !== tab) {
+				const isBehind = i > tabNames(wizard).indexOf(wizard.tab);
+				press(wizard, !isBehind ? 'shift+tab' : wizard.question.type === 'text' ? 'down' : 'tab');
+			}
 
 			const lines = draw(wizard, { columns, rows: 24, color: false });
 			const where = `${tab} at ${columns} columns`;

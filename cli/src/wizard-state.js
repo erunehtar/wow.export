@@ -2,6 +2,7 @@
 // in here, so test/wizard.test.js can press keys on it directly. interactive.js draws it and
 // loads the lists it asks for.
 const { TERRAIN_DEFAULTS } = require('./export-terrain');
+const { completePath } = require('./complete-path');
 
 const CONFIRM = Symbol('confirm');
 const PAGE_SIZE = 10;
@@ -18,7 +19,10 @@ const TERRAIN_LABELS = {
 };
 
 const simplify = text => text.toLowerCase().replace(/\s/g, '');
-const unquote = text => text.trim().replace(/^"(.*)"$/, '$1');
+
+// Explorer's "Copy as path" adds quotes, and completing a folder a separator. Roots keep theirs.
+const cleanPath = text => text.trim().replace(/^"(.*)"$/, '$1').replace(/(?<=[^\\/:])[\\/]+$/, '');
+
 const listNames = names => names.length > 5 ? `${names.slice(0, 5).join(', ')} and ${names.length - 5} more` : names.join(', ');
 
 /**
@@ -34,7 +38,7 @@ const createQuestions = (regions, locales, checkPath) => ({
 		]
 	},
 	localPath: {
-		tab: 'source', type: 'text', label: 'World of Warcraft folder', value: '', check: checkPath,
+		tab: 'source', type: 'text', label: 'World of Warcraft folder', value: '', check: checkPath, valid: 'World of Warcraft found. Press Enter.',
 		isShown: answers => answers.source === 'local'
 	},
 	region: {
@@ -90,10 +94,13 @@ class Wizard {
 	 * @param {Array<{value: string, label: string}>} options.locales
 	 * @param {object} [options.previous] What getAnswers() returned last time.
 	 * @param {function(string): string|null} [options.checkPath] Says what is wrong with a game folder.
+	 * @param {function(string): string[]} [options.listFolders] See complete-path.js.
 	 */
-	constructor({ regions, locales, previous = {}, checkPath = () => null }) {
+	constructor({ regions, locales, previous = {}, checkPath = () => null, listFolders }) {
 		this.questions = createQuestions(regions, locales, checkPath);
 		this.lists = { builds: { status: 'waiting' }, contents: { status: 'waiting' } };
+		this.listFolders = listFolders;
+		this.suggestions = []; // Folders that the typed path could be.
 		this.message = null;
 		this.outcome = null; // 'export' once the user starts it.
 		this.tab = 'source';
@@ -204,7 +211,7 @@ class Wizard {
 
 		return {
 			source: answers.source,
-			localPath: answers.source === 'local' ? unquote(answers.localPath) : undefined,
+			localPath: answers.source === 'local' ? cleanPath(answers.localPath) : undefined,
 			region: answers.source === 'remote' ? answers.region : undefined,
 			build: undefined,
 			product: build.product,
@@ -215,7 +222,7 @@ class Wizard {
 			tables: hasTables ? answers.tables : [],
 			locales: [answers.locale],
 			format: answers.format,
-			out: unquote(answers.out),
+			out: cleanPath(answers.out),
 			skipExisting: answers.existing === 'skip',
 			jobs: undefined
 		};
@@ -398,6 +405,10 @@ class Wizard {
 	 */
 	press(key) {
 		this.message = null;
+		this.suggestions = [];
+
+		if (key.name === 'tab' && !key.shift && this.question?.type === 'text')
+			return this.#completePath();
 
 		if (key.name === 'tab')
 			return this.#moveTab(key.shift ? -1 : 1);
@@ -488,6 +499,35 @@ class Wizard {
 		return !ctrl && !meta && sequence && !/[\x00-\x1f\x7f]/.test(sequence) ? sequence : '';
 	}
 
+	/**
+	 * Complete the folder before the text cursor.
+	 */
+	#completePath() {
+		const { question } = this;
+		const before = question.value.slice(0, this.cursor).replace(/^\s*"?/, '');
+		const { text, matches } = completePath(before, this.listFolders);
+		if (matches.length === 0) {
+			this.message = 'No folder starts like that.';
+			return;
+		}
+
+		let after = question.value.slice(this.cursor).replace(/"\s*$/, '');
+		if (/[\\/]$/.test(text))
+			after = after.replace(/^[\\/]/, '');
+
+		if (text + after !== question.value) {
+			question.value = text + after;
+			question.confirmed = false;
+		}
+
+		this.cursor = text.length;
+		if (matches.length > 1)
+			this.suggestions = matches;
+
+		if (question.valid && question.check(cleanPath(question.value)) === null)
+			this.message = question.valid;
+	}
+
 	#pressInText(key) {
 		const { question } = this;
 		const { value } = question;
@@ -498,6 +538,8 @@ class Wizard {
 		};
 
 		switch (key.name) {
+			case 'up': return this.#moveTab(-1);
+			case 'down': return this.#moveTab(1);
 			case 'left': return this.cursor = Math.max(0, this.cursor - 1);
 			case 'right': return this.cursor = Math.min(value.length, this.cursor + 1);
 			case 'home': return this.cursor = 0;
@@ -506,7 +548,7 @@ class Wizard {
 			case 'delete': return this.cursor < value.length && edit(value.slice(0, this.cursor) + value.slice(this.cursor + 1), this.cursor);
 			case 'return':
 			case 'enter':
-				question.value = unquote(value); // Explorer's "Copy as path" adds quotes.
+				question.value = cleanPath(value);
 				this.cursor = question.value.length;
 				this.message = this.#getProblem(question);
 				return this.message === null && this.#next();

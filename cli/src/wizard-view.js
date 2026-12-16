@@ -10,7 +10,7 @@ const FIXED_ROWS = 16;
 const HELP = {
 	tick: '↑↓ move · Space/Enter tick · ←→ change tab',
 	radio: '↑↓ move · Space/Enter choose · ←→ change tab',
-	text: 'Enter accept · Tab/Shift+Tab change tab',
+	text: 'Tab complete · Enter accept · ↑↓ change tab',
 	export: 'Enter start · ←→ change tab'
 };
 
@@ -129,14 +129,23 @@ const drawListState = ({ status, progress, error }, width, style) => {
 	return [style('dim', status === 'loading' ? `  Loading: ${truncate(progress ?? 'starting', width - 12)}` : '  Answer the earlier tabs first.')];
 };
 
-const drawText = ({ question, cursor }, width, style) => {
+const drawText = ({ question, cursor, suggestions }, width, height, style) => {
 	// Keep the text cursor visible when the text is longer than the window.
 	const available = width - 5;
 	const start = Math.max(0, cursor - available + 1);
 	const text = question.value.slice(start, start + available);
 	const at = cursor - start;
 	const mark = style.hasColor ? style('inverse', text[at] ?? ' ') : `|${text[at] ?? ''}`;
-	return [`  ${text.slice(0, at)}${mark}${text.slice(at + 1)}`];
+	const lines = [`  ${text.slice(0, at)}${mark}${text.slice(at + 1)}`];
+
+	if (suggestions.length > 0) {
+		const shown = suggestions.slice(0, Math.max(3, height - FIXED_ROWS));
+		lines.push('', ...shown.map(name => style('cyan', truncate(`    ${name}`, width))));
+		if (shown.length < suggestions.length)
+			lines.push(style('dim', `    ... and ${suggestions.length - shown.length} more`));
+	}
+
+	return lines;
 };
 
 const drawMissing = (missing, width, style) => [
@@ -213,7 +222,7 @@ const draw = (wizard, { columns = 80, rows = 24, color = true }) => {
 
 		const list = question.list && wizard.lists[question.list];
 		if (question.type === 'text')
-			lines.push(...drawText(wizard, width, style));
+			lines.push(...drawText(wizard, width, rows, style));
 		else if (list && list.status !== 'ready')
 			lines.push(...drawListState(list, width, style));
 		else

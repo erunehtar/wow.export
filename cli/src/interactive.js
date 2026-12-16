@@ -9,6 +9,7 @@ const session = require('./session');
 const { ANSWERS_FILE } = require('./paths');
 const { toArguments, formatCommand } = require('./options');
 const { Wizard } = require('./wizard-state');
+const { listFolders } = require('./complete-path');
 const { draw } = require('./wizard-view');
 
 const SCRIPT = path.join(__dirname, '..', 'wow.export-cli.js');
@@ -164,7 +165,7 @@ const askExportOptions = async ({ input = process.stdin, output = process.stderr
 	const regions = session.getRegions();
 	const { names } = host.requireApp('casc/locale-flags');
 	const locales = Object.entries(names).map(([value, label]) => ({ value, label }));
-	const wizard = new Wizard({ regions, locales, previous: readPreviousAnswers(), checkPath: checkGameFolder });
+	const wizard = new Wizard({ regions, locales, previous: readPreviousAnswers(), checkPath: checkGameFolder, listFolders });
 
 	let redraw = () => {};
 	const loader = new ListLoader(wizard, () => redraw(), run);
