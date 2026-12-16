@@ -188,6 +188,27 @@ test('tick list: Space and Enter tick, only Confirm goes on', () => {
 	assert.equal(wizard.countTiles(), 736);
 });
 
+test('tick list: Tab goes to Confirm and back to the same item', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'down', 'space', 'tab');
+	assert.equal(currentLabel(wizard), 'Confirm');
+	press(wizard, 'tab');
+	assert.equal(currentLabel(wizard), 'Kalimdor');
+	press(wizard, 'end', 'tab');
+	assert.equal(currentLabel(wizard), 'Kalimdor');
+	assert.equal(wizard.tab, 'maps');
+
+	// Typing a filter goes back to the list by itself.
+	press(wizard, 'tab', 'zeph');
+	assert.equal(currentLabel(wizard), 'Zephras Isle');
+	press(wizard, 'tab', 'tab');
+	assert.equal(currentLabel(wizard), 'Zephras Isle');
+
+	press(wizard, 'tab', 'return');
+	assert.equal(wizard.tab, 'terrain');
+	assert.deepEqual(wizard.answers.maps, ['1']);
+});
+
 test('filter: ignores spaces, keeps ticks, Space still ticks, Esc clears and then goes back', () => {
 	const wizard = createAtMaps();
 	press(wizard, 'down', 'space', 'easternk');
@@ -308,7 +329,7 @@ test('drawing fits the window and always shows the current tab', () => {
 		for (const [i, tab] of tabNames(wizard).entries()) {
 			while (wizard.tab !== tab) {
 				const isBehind = i > tabNames(wizard).indexOf(wizard.tab);
-				press(wizard, !isBehind ? 'shift+tab' : wizard.question.type === 'text' ? 'down' : 'tab');
+				press(wizard, !isBehind ? 'shift+tab' : wizard.question.type === 'text' ? 'down' : 'right');
 			}
 
 			const lines = draw(wizard, { columns, rows: 24, color: false });

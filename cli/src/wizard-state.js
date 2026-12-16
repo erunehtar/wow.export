@@ -100,6 +100,7 @@ class Wizard {
 		this.questions = createQuestions(regions, locales, checkPath);
 		this.lists = { builds: { status: 'waiting' }, contents: { status: 'waiting' } };
 		this.listFolders = listFolders;
+		this.lastItem = null; // Where Tab goes back to from Confirm.
 		this.suggestions = []; // Folders that the typed path could be.
 		this.message = null;
 		this.outcome = null; // 'export' once the user starts it.
@@ -410,6 +411,9 @@ class Wizard {
 		if (key.name === 'tab' && !key.shift && this.question?.type === 'text')
 			return this.#completePath();
 
+		if (key.name === 'tab' && !key.shift && this.question?.type === 'tick' && this.getRows().length > 0)
+			return this.#toggleConfirm();
+
 		if (key.name === 'tab')
 			return this.#moveTab(key.shift ? -1 : 1);
 
@@ -448,8 +452,24 @@ class Wizard {
 			this.outcome = 'export';
 	}
 
+	/**
+	 * Go from a tick list to its Confirm, or back to the same item.
+	 */
+	#toggleConfirm() {
+		const rows = this.getRows();
+		if (rows[this.cursor] === CONFIRM) {
+			this.cursor = Math.max(0, rows.indexOf(this.lastItem));
+		} else {
+			this.lastItem = rows[this.cursor];
+			this.cursor = rows.length - 1;
+		}
+	}
+
 	#pressInList(key) {
 		const rows = this.getRows();
+		if (rows[this.cursor] !== CONFIRM)
+			this.lastItem = rows[this.cursor];
+
 		const move = position => this.cursor = Math.max(0, Math.min(rows.length - 1, position));
 
 		switch (key.name) {
