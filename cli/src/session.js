@@ -160,9 +160,10 @@ const selectBuild = (builds, { build, product, version }) => {
  * @param {number} index
  * @param {object} [options]
  * @param {boolean} [options.useStored] The main process has prepared everything.
+ * @param {boolean} [options.clean] Let the app delete cached builds that have not been used for a while.
  * @param {boolean} [options.useBinaryListfile] With useStored: usesBinaryListfile() of the main process.
  */
-const loadBuild = async (index, { useStored = false, useBinaryListfile = true } = {}) => {
+const loadBuild = async (index, { useStored = false, useBinaryListfile = true, clean = false } = {}) => {
 	const { config } = core.view;
 	await resources.load(config, useStored);
 	await resources.apply(config);
@@ -184,8 +185,7 @@ const loadBuild = async (index, { useStored = false, useBinaryListfile = true } 
 	for (const key of ['listfileTextures', 'listfileSounds', 'listfileText', 'listfileFonts', 'listfileModels'])
 		core.view[key] = [];
 
-	// Lets the app clean up cached builds that have not been used for a while.
-	if (!useStored)
+	if (clean)
 		core.events.emit('casc-source-changed');
 };
 

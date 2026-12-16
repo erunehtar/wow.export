@@ -30,6 +30,11 @@ const formatDuration = ms => {
 	return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 };
 
+const formatSize = bytes => {
+	const megabytes = bytes / 1024 ** 2;
+	return megabytes >= 1024 ? `${(megabytes / 1024).toFixed(1)} GB` : megabytes >= 10 ? `${Math.round(megabytes)} MB` : `${megabytes.toFixed(1)} MB`;
+};
+
 const pluralize = (count, word) => `${count.toLocaleString('en-US')} ${word}${count === 1 ? '' : 's'}`;
 
 const truncate = (text, width) => text.length > width ? text.slice(0, Math.max(0, width - 1)) + '…' : text;
@@ -277,4 +282,4 @@ const formatTable = rows => {
 	return rows.map(row => row.map((cell, i) => i === row.length - 1 ? cell : String(cell).padEnd(widths[i])).join('  ')).join('\n');
 };
 
-module.exports = { ConsoleUI, formatDuration, formatTable, pluralize };
+module.exports = { ConsoleUI, formatDuration, formatSize, formatTable, pluralize };

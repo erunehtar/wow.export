@@ -46,7 +46,8 @@ Files go to `<out>/<product>/<version>/`.
   anyway, the tile it was on is reported as failed and the others continue.
 - **Data** is kept in `%LOCALAPPDATA%\wow.export-cli`: downloads, logs and the last answers of the
   dialog. Set `WOW_EXPORT_CLI_DATA` to use another folder. The app's own settings and cache are never
-  touched. `wow.export-cli cache clear` deletes the downloads.
+  touched. After an export, logs older than 14 days and downloads that were not used for 30 days are
+  deleted, unless you pass `--no-clean`. `wow.export-cli cache clear` deletes all downloads.
 
 ## Updating to a new wow.export version
 

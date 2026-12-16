@@ -11,6 +11,7 @@ const { requireApp } = require('./host');
 
 const HASH_EXTENSION = '.sha1';
 const DECRYPTED_EXTENSION = '.data';
+const DAY = 24 * 60 * 60 * 1000;
 const pending = new Set();
 
 let keyVersion = '';
@@ -22,6 +23,20 @@ let keyVersion = '';
  */
 const setDecryptionKeys = tactKeys => {
 	keyVersion = crypto.createHash('sha1').update(tactKeys).digest('hex').slice(0, 8);
+};
+
+/**
+ * Note on the hash file that an entry is still used, for cleanup.js. Once a day is enough.
+ */
+const markUsed = async filePath => {
+	const file = filePath + HASH_EXTENSION;
+	try {
+		const { mtimeMs } = await fsp.stat(file);
+		if (Date.now() - mtimeMs > DAY)
+			await fsp.utimes(file, new Date(), new Date());
+	} catch {
+		// Then it is downloaded again some day.
+	}
 };
 
 const readEntry = async (filePath, BufferWrapper) => {
@@ -36,6 +51,7 @@ const readEntry = async (filePath, BufferWrapper) => {
 		return null;
 	}
 
+	await markUsed(filePath);
 	return data;
 };
 

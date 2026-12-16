@@ -13,6 +13,7 @@ test('defaults', () => {
 	assert.deepEqual(options.locales, ['enUS']);
 	assert.equal(options.format, 'csv');
 	assert.equal(options.skipExisting, false);
+	assert.equal(options.clean, true);
 	assert.deepEqual(options.terrain, {
 		wmo: true, wmoSets: true, m2: true, collision: true, liquids: true, placements: true, foliage: false, holes: true
 	});
@@ -44,7 +45,7 @@ test('mistakes are usage errors', () => {
 test('options survive the trip to a command line and back', () => {
 	const options = parseExport('--source', 'local', '--local-path', 'C:/Program Files/WoW', '--product', 'wowf', '--version', '1.60.1.71427',
 		'--maps', '0,1', '--no-export-wmo', '--export-foliage', '--tables', 'AreaTable', '--locale', 'deDE,frFR', '--format', 'lua',
-		'--out', 'D:/my exports', '--skip-existing', '--jobs', '3');
+		'--out', 'D:/my exports', '--skip-existing', '--jobs', '3', '--no-clean');
 
 	const [command, ...args] = toArguments(options);
 	assert.equal(command, 'export');

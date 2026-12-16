@@ -32,7 +32,7 @@ const FOLDERS = {
 const create = previous => new Wizard({
 	regions: [{ tag: 'eu', name: 'Europe' }, { tag: 'us', name: 'Americas' }],
 	locales: [{ value: 'enUS', label: 'English' }, { value: 'koKR', label: 'Korean' }, { value: 'deDE', label: 'German' }, { value: 'itIT', label: 'Italian' }],
-	previous,
+	previous: { cleanup: 'yes', ...previous },
 	checkPath: value => value === 'C:\\WoW' ? null : 'No installation',
 	listFolders: parent => FOLDERS[parent] ?? []
 });
@@ -74,9 +74,22 @@ const createAtMaps = () => {
 	return wizard;
 };
 
+test('clean-up is asked first, and only once', () => {
+	const options = { regions: [], locales: [] };
+	const wizard = new Wizard(options);
+	assert.equal(wizard.tab, 'cleanup');
+	wizard.setCleanupSize('Right now: 3 files, 12 MB.');
+	assert.match(draw(wizard, { color: false }).join(' ').replace(/\s+/g, ' '), /14 days.*30 days.*Right now: 3 files, 12 MB\./);
+
+	press(wizard, 'down', 'return');
+	assert.equal(wizard.tab, 'source');
+	assert.equal(new Wizard({ ...options, previous: wizard.getAnswers() }).tab, 'source');
+	assert.equal(wizard.answers.cleanup, 'no');
+});
+
 test('radio list: choosing goes on to the next question, then the next tab', () => {
 	const wizard = create();
-	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'output', 'export']);
+	assert.deepEqual(tabNames(wizard), ['cleanup', 'source', 'build', 'content', 'output', 'export']);
 
 	press(wizard, 'down', 'space');
 	assert.equal(wizard.question.id, 'region');
@@ -148,7 +161,7 @@ test('text field: Tab completes at the text cursor, with quotes and forward slas
 	assert.equal(wizard.cursor, 'C:/WoW/'.length);
 
 	press(wizard, 'shift+tab');
-	assert.equal(wizard.tab, 'source');
+	assert.equal(wizard.tab, 'cleanup');
 });
 
 test('the folder of a drive keeps its separator', () => {
@@ -234,15 +247,15 @@ test('filter: ignores spaces, keeps ticks, Space still ticks, Esc clears and the
 test('tabs: arrows move freely and keep answers, tabs that do not apply are hidden', () => {
 	const wizard = createAtMaps();
 	press(wizard, 'space');
-	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'maps', 'terrain', 'output', 'export']);
+	assert.deepEqual(tabNames(wizard), ['cleanup', 'source', 'build', 'content', 'maps', 'terrain', 'output', 'export']);
 
-	press(wizard, 'left', 'left', 'left', 'left');
+	press(wizard, 'left', 'left', 'left');
 	assert.equal(wizard.tab, 'source');
 	press(wizard, 'right', 'right', 'down', 'space');
-	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'maps', 'tables', 'terrain', 'output', 'export']);
+	assert.deepEqual(tabNames(wizard), ['cleanup', 'source', 'build', 'content', 'maps', 'tables', 'terrain', 'output', 'export']);
 
 	press(wizard, 'up', 'space');
-	assert.deepEqual(tabNames(wizard), ['source', 'build', 'content', 'tables', 'output', 'export']);
+	assert.deepEqual(tabNames(wizard), ['cleanup', 'source', 'build', 'content', 'tables', 'output', 'export']);
 	press(wizard, 'space');
 	assert.deepEqual(wizard.answers.maps, ['0']);
 });
@@ -460,6 +473,7 @@ test('the whole dialog works with real key presses', { timeout: 20000 }, async (
 	};
 
 	const steps = [
+		['Delete old files', '\r'],
 		['Where are the game files?', '\x1b[B\r'],
 		['Which region?', '\r'],
 		['Which build?', '\x1b[B\r'],

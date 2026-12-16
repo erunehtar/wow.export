@@ -9,6 +9,8 @@ const session = require('./session');
 const { ANSWERS_FILE } = require('./paths');
 const { toArguments, formatCommand } = require('./options');
 const { Wizard } = require('./wizard-state');
+const { findOldFiles } = require('./cleanup');
+const { pluralize, formatSize } = require('./ui');
 const { listFolders } = require('./complete-path');
 const { draw } = require('./wizard-view');
 
@@ -169,6 +171,12 @@ const askExportOptions = async ({ input = process.stdin, output = process.stderr
 
 	let redraw = () => {};
 	const loader = new ListLoader(wizard, () => redraw(), run);
+
+	findOldFiles().then(files => {
+		const bytes = files.reduce((sum, { size }) => sum + size, 0);
+		wizard.setCleanupSize(files.length > 0 ? `Right now: ${pluralize(files.length, 'file')}, ${formatSize(bytes)}.` : 'Right now nothing is that old.');
+		redraw();
+	}).catch(e => log.write('WARNING: Could not look for old files: %s', e.message));
 
 	const prompt = createPrompt((_config, done) => {
 		const [, setFrame] = useState({});

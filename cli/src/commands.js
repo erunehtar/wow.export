@@ -33,6 +33,8 @@ Export
   --format <csv|lua>        table format (default: csv)
   --skip-existing           keep files that already exist
   --jobs <count>            tiles to export at the same time (default: automatic)
+  --no-clean                keep old logs and downloads; by default, logs older than
+                            14 days and downloads unused for 30 days are deleted
 
 Terrain contents; prefix with no- to leave out, for example --no-export-m2
   --export-wmo  --export-wmo-sets  --export-m2  --export-collision

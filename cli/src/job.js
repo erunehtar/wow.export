@@ -8,8 +8,9 @@ const output = require('./output');
 const session = require('./session');
 const terrain = require('./export-terrain');
 const incomplete = require('./incomplete');
+const { deleteOldFiles } = require('./cleanup');
 const { exportTable } = require('./export-tables');
-const { pluralize, formatDuration } = require('./ui');
+const { pluralize, formatDuration, formatSize } = require('./ui');
 const { UsageError, EXIT } = require('./errors');
 const { WorkerPool, getDefaultJobs } = require('./pool');
 
@@ -29,6 +30,7 @@ const { WorkerPool, getDefaultJobs } = require('./pool');
  * @property {object} terrain See TERRAIN_DEFAULTS.
  * @property {string} out
  * @property {boolean} skipExisting
+ * @property {boolean} clean Delete logs and downloads that have not been used for a while.
  * @property {number} [jobs] Default: depends on the computer; see pool.js.
  */
 
@@ -40,6 +42,7 @@ const createSummary = () => ({
 	tables: { total: 0, exported: 0, skipped: 0, missing: [], failed: [], encrypted: [] },
 	tiles: { total: 0, exported: 0, failed: [] },
 	failedModels: [],
+	cleaned: { files: 0, bytes: 0 },
 	durationMs: 0,
 	logFile: log.file
 });
@@ -271,7 +274,7 @@ const runExport = async (options, ui) => {
 		Object.assign(summary, { product: build.product, version: build.version, outDir });
 
 		ui.info(`${build.label} -> ${outDir}`);
-		await session.loadBuild(build.index);
+		await session.loadBuild(build.index, { clean: options.clean });
 
 		const locales = session.resolveLocales(options.locales);
 		const tables = session.resolveTables(options.tables);
@@ -302,6 +305,10 @@ const runExport = async (options, ui) => {
 			await exportTerrain(options, { tiles, maps, outDir, build }, context);
 
 		await cache.flush();
+
+		// Last, so that everything this export has used counts as recent.
+		if (options.clean && !interrupt.signal.aborted)
+			summary.cleaned = await deleteOldFiles();
 	} finally {
 		stopReporting();
 		interrupt.release();
@@ -373,6 +380,9 @@ const printSummary = (summary, ui) => {
 		].filter(Boolean);
 		parts.push(`${tables.exported} of ${pluralize(tables.total, 'table file')}${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`);
 	}
+
+	if (summary.cleaned?.files > 0)
+		ui.info(`Cleaned up ${pluralize(summary.cleaned.files, 'old file')} (${formatSize(summary.cleaned.bytes)})`);
 
 	const exitCode = getExitCode(summary);
 	const outcome = { [EXIT.SUCCESS]: 'Done', [EXIT.FAILURE]: 'Finished with failures', [EXIT.CANCELLED]: 'Cancelled' }[exitCode];

@@ -3,6 +3,7 @@
 // loads the lists it asks for.
 const { TERRAIN_DEFAULTS } = require('./export-terrain');
 const { completePath } = require('./complete-path');
+const { LOG_DAYS, DOWNLOAD_DAYS } = require('./cleanup');
 
 const CONFIRM = Symbol('confirm');
 const PAGE_SIZE = 10;
@@ -34,7 +35,13 @@ const listNames = names => names.length > 5 ? `${names.slice(0, 5).join(', ')} a
  * A question is a 'radio' (one answer), 'tick' (several) or 'text'.
  * value: the answer. confirmed: the user, now or in an earlier run, gave it.
  */
+const CLEANUP_NOTE = `Logs older than ${LOG_DAYS} days, and downloaded game files not used for ${DOWNLOAD_DAYS} days. Exports and settings are never touched.`;
+
 const createQuestions = (regions, checkPath) => ({
+	cleanup: {
+		tab: 'cleanup', type: 'radio', label: 'Delete old files of this tool after the export?', value: 'yes', note: CLEANUP_NOTE,
+		items: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No', hint: 'they take up more space over time' }]
+	},
 	source: {
 		tab: 'source', type: 'radio', label: 'Where are the game files?',
 		items: [
@@ -83,6 +90,7 @@ const createQuestions = (regions, checkPath) => ({
 });
 
 const TABS = [
+	{ id: 'cleanup', label: 'Clean-up' },
 	{ id: 'source', label: 'Source' },
 	{ id: 'build', label: 'Build' },
 	{ id: 'content', label: 'Content' },
@@ -111,7 +119,7 @@ class Wizard {
 		this.suggestions = []; // Folders that the typed path could be.
 		this.message = null;
 		this.outcome = null; // 'export' once the user starts it.
-		this.tab = 'source';
+		this.tab = 'cleanup';
 		this.questionIndex = 0;
 		this.cursor = 0;
 		this.filter = '';
@@ -122,7 +130,8 @@ class Wizard {
 			this.#restore(question, previous[id]);
 		}
 
-		this.#enterTab('source');
+		// Asked once; after that it is out of the way, one tab to the left.
+		this.#enterTab(this.questions.cleanup.confirmed ? 'source' : 'cleanup');
 	}
 
 	#restore(question, value) {
@@ -232,7 +241,8 @@ class Wizard {
 			format: answers.format,
 			out: cleanPath(answers.out),
 			skipExisting: answers.existing === 'skip',
-			jobs: undefined
+			jobs: undefined,
+			clean: answers.cleanup === 'yes'
 		};
 	}
 
@@ -276,6 +286,13 @@ class Wizard {
 	 */
 	setListState(list, state) {
 		this.lists[list] = state;
+	}
+
+	/**
+	 * @param {string} text What there is to delete now.
+	 */
+	setCleanupSize(text) {
+		this.questions.cleanup.note = `${CLEANUP_NOTE} ${text}`;
 	}
 
 	/**

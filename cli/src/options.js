@@ -47,6 +47,7 @@ const EXPORT_FLAGS = {
 	out: { type: 'string' },
 	'skip-existing': { type: 'boolean' },
 	jobs: { type: 'string' },
+	clean: { type: 'boolean' },
 	...Object.fromEntries(Object.values(TERRAIN_FLAGS).map(flag => [flag, { type: 'boolean' }]))
 };
 
@@ -63,7 +64,7 @@ const COMMANDS = {
 };
 
 // Only these have a --no- form.
-const NEGATABLE = new Set(['color', ...Object.values(TERRAIN_FLAGS)]);
+const NEGATABLE = new Set(['color', 'clean', ...Object.values(TERRAIN_FLAGS)]);
 
 const parse = (args, options) => {
 	let parsed;
@@ -139,7 +140,8 @@ const toExportOptions = values => {
 		terrain,
 		out: values.out,
 		skipExisting: values['skip-existing'] ?? false,
-		jobs: parseJobs(values.jobs)
+		jobs: parseJobs(values.jobs),
+		clean: values.clean ?? true
 	};
 };
 
@@ -183,6 +185,9 @@ const toArguments = options => {
 
 	if (options.jobs !== undefined)
 		args.push('--jobs', String(options.jobs));
+
+	if (!options.clean)
+		args.push('--no-clean');
 
 	return args;
 };
