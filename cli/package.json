@@ -1,0 +1,19 @@
+{
+	"name": "wow.export-cli",
+	"description": "Console exporter for World of Warcraft terrain and tables, built on wow.export",
+	"license": "MIT",
+	"version": "1.0.0",
+	"private": true,
+	"bin": {
+		"wow.export-cli": "wow.export-cli.js"
+	},
+	"scripts": {
+		"test": "node --test \"test/*.test.js\""
+	},
+	"engines": {
+		"node": ">=22.13.0"
+	},
+	"dependencies": {
+		"@inquirer/core": "^11.2.1"
+	}
+}
