@@ -6,7 +6,8 @@
 /publish
 
 # IDE configuration.
-/.vscode
+/.vscode/*
+!/.vscode/tasks.json
 /.idea
 
 # Runtime directory for tests.
