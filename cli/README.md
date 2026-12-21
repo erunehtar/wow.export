@@ -20,7 +20,8 @@ Python installed:
 ## Use
 
 Double-click `wow.export-cli.cmd`, or run it without arguments, to choose everything in an
-interactive dialog. Tab completes folder names. Before it starts, it shows the command that does the same.
+interactive dialog. Tab completes folder names. Before it starts, and again when the
+export is finished, it shows the command that does the same.
 
 In scripts, use the commands (`wow.export-cli --help` lists every option):
 

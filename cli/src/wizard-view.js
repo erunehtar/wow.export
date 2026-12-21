@@ -199,7 +199,7 @@ const drawExport = (wizard, width, height, style) => {
 	if (room > 0) {
 		lines.push('', style('dim', truncate('  The same as a command:', width)), ...command.slice(0, room).map(line => `  ${line}`));
 		if (command.length > room)
-			lines.push(style('dim', truncate('  ... complete in the log once started', width)));
+			lines.push(style('dim', truncate('  ... shown in full after the export', width)));
 	}
 
 	return lines;

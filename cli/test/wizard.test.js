@@ -501,6 +501,26 @@ test('the whole dialog works with real key presses', { timeout: 20000 }, async (
 	assert.equal(options.skipExisting, false);
 });
 
+test('the same command is shown in full after the export', async t => {
+	const { COMMANDS, parse, toExportOptions } = require('../src/options');
+	const args = ['--product', 'wowf', '--maps', '0,1', '--no-export-wmo', '--out', 'D:\\my exports', '--skip-existing'];
+	const options = toExportOptions(parse(args, COMMANDS.export).values);
+
+	const job = require('../src/job');
+	const lines = [];
+	t.mock.method(require('../src/interactive'), 'askExportOptions', async () => options);
+	t.mock.method(job, 'runExport', async () => ({}));
+	t.mock.method(job, 'getExitCode', () => 1);
+	t.mock.method(job, 'printSummary', () => lines.push('summary'));
+
+	const exitCode = await require('../src/commands').interactive({ info: text => lines.push(text) });
+	assert.equal(exitCode, 1);
+	assert.deepEqual(lines, [
+		'summary',
+		'The same as a command: wow.export-cli export --source remote --product wowf --maps 0,1 --no-export-wmo --out "D:\\my exports" --skip-existing'
+	]);
+});
+
 test('Ctrl+C quits', { timeout: 20000 }, async () => {
 	const input = new PassThrough();
 	const output = Object.assign(new PassThrough(), { columns: 100, rows: 40, isTTY: true });

@@ -2,7 +2,7 @@
 const fsp = require('fs').promises;
 const { CACHE_DIR, RESOURCE_DIR } = require('./paths');
 const { UsageError, EXIT } = require('./errors');
-const { toSourceOptions, toExportOptions } = require('./options');
+const { toSourceOptions, toExportOptions, toArguments, formatCommand } = require('./options');
 const { formatTable } = require('./ui');
 
 const HELP = `Exports terrain and tables from World of Warcraft.
@@ -150,7 +150,9 @@ const interactive = async ui => {
 		return EXIT.CANCELLED;
 	}
 
-	return runAndReport(options, ui);
+	const exitCode = await runAndReport(options, ui);
+	ui.info(`The same as a command: ${formatCommand(toArguments(options))}`);
+	return exitCode;
 };
 
 const exportCommand = (values, ui) => runAndReport(toExportOptions(values), ui, values.json);
