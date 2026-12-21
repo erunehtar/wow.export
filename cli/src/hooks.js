@@ -14,6 +14,17 @@ const WMO_GROUP_HAS_COLLISION = 0x1;
 const WMO_MOPY_NO_COLLISION = 0x04;
 const WMO_MOPY_COLLISION_FLAGS = 0x08 | 0x20;
 
+const WMO_ROOT_USES_LIQUID_TYPE_IDS = 0x4;
+const WMO_GROUP_IS_OCEAN = 0x80000;
+const WMO_LIQUID_FROM_TILES = 15;
+const WMO_LIQUID_WATER = 13;
+const WMO_LIQUID_OCEAN = 14;
+const WMO_LIQUID_MAGMA = 19;
+const WMO_LIQUID_SLIME = 20;
+const WMO_TILE_TYPE_MASK = 0xF;
+const WMO_TILE_DRY = 0xF;
+const WMO_LIQUID_TILE_SIZE = 4.1666665;
+
 const CHUNK_CPOS = 0x534F5043;
 const CHUNK_CNML = 0x4C4D4E43;
 const CHUNK_CINX = 0x584E4943;
@@ -122,6 +133,64 @@ const writeWMOCollision = async (wmo, out, { OBJWriter, ExportHelper, config }) 
 };
 
 /**
+ * The LiquidType ID of a WMO group's liquid, as TrinityCore's vmap4_extractor (wmo.cpp) converts
+ * it. Below 21, MOGP holds a basic type, and roots without flag 0x4 store it off by one; 15 there
+ * means the type is in the tiles.
+ */
+const resolveLiquidType = (groupLiquid, rootFlags, groupFlags, tiles = []) => {
+	const basic = id => id > 0 && id < 21
+		? [groupFlags & WMO_GROUP_IS_OCEAN ? WMO_LIQUID_OCEAN : WMO_LIQUID_WATER, WMO_LIQUID_OCEAN, WMO_LIQUID_MAGMA, WMO_LIQUID_SLIME][(id - 1) & 3]
+		: id;
+
+	let type;
+	if (rootFlags & WMO_ROOT_USES_LIQUID_TYPE_IDS)
+		type = basic(groupLiquid);
+	else
+		type = groupLiquid === WMO_LIQUID_FROM_TILES ? 0 : basic(groupLiquid + 1);
+
+	if (type === 0) {
+		const tile = tiles.find(tile => (tile & WMO_TILE_TYPE_MASK) !== WMO_TILE_DRY);
+		if (tile !== undefined)
+			type = basic((tile & WMO_TILE_TYPE_MASK) + 1);
+	}
+
+	return type;
+};
+
+/**
+ * Write the liquid of a WMO, from the groups its export has just loaded, in the WMO's native frame.
+ */
+const writeWMOLiquids = async (wmo, out, { JSONWriter, ExportHelper }) => {
+	const groups = [];
+	for (const [index, group] of wmo.groups.entries()) {
+		const liquid = group?.liquid;
+		if (!liquid?.tiles?.some(tile => (tile & WMO_TILE_TYPE_MASK) !== WMO_TILE_DRY))
+			continue;
+
+		groups.push({
+			index,
+			name: wmo.groupNames?.[group.nameOfs] ?? '',
+			liquidType: resolveLiquidType(group.liquidType, wmo.flags, group.flags, liquid.tiles),
+			groupLiquid: group.liquidType,
+			corner: [...liquid.corner],
+			tilesX: liquid.tileX,
+			tilesY: liquid.tileY,
+			heights: liquid.vertices.map(vertex => vertex.height),
+			tiles: [...liquid.tiles]
+		});
+	}
+
+	if (groups.length === 0)
+		return;
+
+	const json = new JSONWriter(ExportHelper.replaceExtension(out, '.liquid.json'));
+	json.addProperty('fileDataID', wmo.fileDataID);
+	json.addProperty('tileSize', WMO_LIQUID_TILE_SIZE);
+	json.addProperty('groups', groups);
+	await json.write();
+};
+
+/**
  * The fileDataIDs of every doodad a WMO export should have placed, as WMOExporter selects them.
  */
 const getExpectedDoodads = (wmo, doodadSetMask, listfile) => {
@@ -227,7 +296,7 @@ const install = () => {
 	const M3Exporter = requireApp('3D/exporters/M3Exporter');
 	const WMOExporter = requireApp('3D/exporters/WMOExporter');
 
-	const tools = () => ({ OBJWriter, ExportHelper, config: core.view.config });
+	const tools = () => ({ OBJWriter, JSONWriter, ExportHelper, config: core.view.config });
 
 	wrap(generics, 'generics', 'fileExists', original => async file =>
 		!state.incompleteFiles.has(String(file).toLowerCase()) && original(file));
@@ -277,7 +346,10 @@ const install = () => {
 
 		if (core.view.config.modelsExportCollision)
 			await writeWMOCollision(this.wmo, out, tools());
+
+		if (core.view.config.mapsIncludeLiquid)
+			await writeWMOLiquids(this.wmo, out, tools());
 	}, exporter => exporter.wmo.fileDataID));
 };
 
-module.exports = { install, configure, takeFailedDoodads };
+module.exports = { install, configure, takeFailedDoodads, resolveLiquidType };

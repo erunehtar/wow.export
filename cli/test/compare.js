@@ -9,9 +9,9 @@ const listFiles = dir => fs.readdirSync(dir, { recursive: true, withFileTypes: t
 	.filter(entry => entry.isFile())
 	.map(entry => path.relative(dir, path.join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
 
-// The tile or model a file belongs to: adt_1_2.obj, adt_1_2_ModelPlacementInformation.csv, liquid_1_2.json...
+// The tile or model a file belongs to: adt_1_2.obj, adt_1_2_ModelPlacementInformation.csv, inn_set0.liquid.json, liquid_1_2.json...
 const getSubject = file => file
-	.replace(/(\.phys)?\.[a-z]+$/, '')
+	.replace(/(\.phys|\.liquid)?\.[a-z]+$/, '')
 	.replace(/_ModelPlacementInformation$/, '')
 	.replace(/\/liquid_(\d+_\d+)$/, '/adt_$1');
 

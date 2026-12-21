@@ -118,6 +118,78 @@ test('WMO export adds collision, reports lost doodads and runs once', async () =
 	assert.equal(fs.existsSync(out), false);
 });
 
+// A liquid of 2×1 tiles: the first dry, the second wet with the legacy nibble 4.
+const createLiquid = () => ({
+	vertX: 3,
+	vertY: 2,
+	tileX: 2,
+	tileY: 1,
+	vertices: [1, 2, 3, 4, 5, 6].map(height => ({ data: 0, height })),
+	tiles: [0xF, 0x44],
+	corner: [10, 20, 30],
+	materialID: 0
+});
+
+const exportLiquidWMO = async (name, liquid) => {
+	const exporter = createWMOExporter();
+	exporter.wmo.groupNames = { 0: 'group', 6: 'Canals' };
+	exporter.wmo.flags = 0x4;
+	Object.assign(exporter.wmo.groups[1], { nameOfs: 6, flags: 0x1000, liquidType: 1344, liquid });
+	const out = path.join(dir, `${name}_set0.obj`);
+	await exporter.exportAsOBJ(out, HELPER);
+	return path.join(dir, `${name}_set0.liquid.json`);
+};
+
+test('WMO liquid is written beside the WMO, in its native frame and with its type resolved', async () => {
+	core.view.config.mapsIncludeLiquid = true;
+	hooks.configure({});
+
+	const file = await exportLiquidWMO('canal', createLiquid());
+	assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {
+		fileDataID: 1,
+		tileSize: 4.1666665,
+		groups: [{
+			index: 1,
+			name: 'Canals',
+			liquidType: 1344,
+			groupLiquid: 1344,
+			corner: [10, 20, 30],
+			tilesX: 2,
+			tilesY: 1,
+			heights: [1, 2, 3, 4, 5, 6],
+			tiles: [0xF, 0x44]
+		}]
+	});
+
+	const dry = createLiquid();
+	dry.tiles = [0xF, 0xF];
+	assert.equal(fs.existsSync(await exportLiquidWMO('dry', dry)), false);
+	assert.equal(fs.existsSync(await exportLiquidWMO('none', undefined)), false);
+
+	core.view.config.mapsIncludeLiquid = false;
+	assert.equal(fs.existsSync(await exportLiquidWMO('off', createLiquid())), false);
+	core.view.config.mapsIncludeLiquid = true;
+});
+
+test('WMO liquid types are converted as TrinityCore does', () => {
+	const cases = [
+		// [groupLiquid, rootFlags, groupFlags, tiles, expected]
+		[5, 0x4, 0, [], 13],
+		[5, 0x4, 0x80000, [], 14],
+		[4, 0x4, 0, [], 20],
+		[7, 0x4, 0, [], 19],
+		[1344, 0x4, 0, [], 1344],
+		[15, 0, 0, [0xF, 0x40], 13],
+		[15, 0, 0, [0xF], 0],
+		[2, 0, 0, [], 19],
+		[3, 0, 0, [], 20],
+		[0, 0, 0, [], 13]
+	];
+
+	for (const [groupLiquid, rootFlags, groupFlags, tiles, expected] of cases)
+		assert.equal(hooks.resolveLiquidType(groupLiquid, rootFlags, groupFlags, tiles), expected, `${groupLiquid}, root ${rootFlags}, group ${groupFlags}`);
+});
+
 test('a model that failed fails for everyone who needs it', async () => {
 	hooks.configure({});
 	const out = path.join(dir, 'broken_set0.obj');

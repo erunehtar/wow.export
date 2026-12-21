@@ -40,6 +40,8 @@ Files go to `<out>/<product>/<version>/`.
   give more data later.
 - **Output:** results go to stdout (`--json` for JSON), progress and messages to stderr.
 - **Ctrl+C** finishes the tiles in progress and stops. Press it again to quit at once.
+- **Liquids** (`--export-liquids`, on by default) also writes `<wmo>.liquid.json` beside each WMO
+  that has water, lava or slime.
 - **`--skip-existing`** continues an export that was stopped or had failures.
 - **`--jobs`** sets how many tiles are exported at the same time. By default
   this is chosen from the number of cores, the free memory (each worker needs a little over 2 GB) and the

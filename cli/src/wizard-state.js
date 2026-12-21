@@ -17,7 +17,7 @@ const TERRAIN_ITEMS = [
 	{ value: 'collision', label: 'Collision', hint: 'PHYS.OBJ: the solid parts of Buildings and Objects', needs: ['wmo', 'm2'] },
 	{ value: 'placements', label: 'Placement lists', hint: 'CSV: where Buildings and Objects stand on each tile', needs: ['wmo', 'm2'] },
 	{ value: 'foliage', label: 'Foliage', hint: 'OBJ: grass and small plants scattered on the ground' },
-	{ value: 'liquids', label: 'Liquids', hint: 'JSON: surfaces of water, lava and slime' },
+	{ value: 'liquids', label: 'Liquids', hint: 'JSON: water, lava and slime of tiles and buildings' },
 	{ value: 'holes', label: 'Terrain holes', hint: 'leaves openings in the ground, as for cave entrances' }
 ];
 
