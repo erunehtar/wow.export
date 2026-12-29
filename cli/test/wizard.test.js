@@ -227,6 +227,27 @@ test('tick list: Tab goes to Confirm and back to the same item', () => {
 	assert.deepEqual(wizard.answers.maps, ['1']);
 });
 
+test('tick list: Delete unticks everything, also what the filter hides', () => {
+	const wizard = createAtMaps();
+	press(wizard, 'space', 'down', 'space', 'zeph', 'delete');
+	assert.deepEqual(wizard.answers.maps, []);
+	assert.equal(wizard.message, 'Unticked all 2.');
+	assert.equal(wizard.filter, 'zeph');
+	assert.equal(wizard.isAnswered('maps'), false);
+	assert.match(draw(wizard, { columns: 80, color: false }).join('\n'), /Del untick all.*change tab/);
+
+	press(wizard, 'delete');
+	assert.equal(wizard.message, null);
+
+	// Nothing is lost while the list is still loading, or in a radio list.
+	press(wizard, 'space');
+	wizard.setListState('contents', { status: 'loading' });
+	press(wizard, 'delete');
+	assert.deepEqual(wizard.answers.maps, ['2991']);
+	press(wizard, 'escape', 'left', 'left', 'delete');
+	assert.ok(wizard.answers.build);
+});
+
 test('filter: ignores spaces, keeps ticks, Space still ticks, Esc clears and then goes back', () => {
 	const wizard = createAtMaps();
 	press(wizard, 'down', 'space', 'easternk');

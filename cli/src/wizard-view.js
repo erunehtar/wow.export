@@ -8,7 +8,7 @@ const { pluralize } = require('./ui');
 const FIXED_ROWS = 16;
 
 const HELP = {
-	tick: '↑↓ move · Space/Enter tick · Tab to Confirm and back · ←→ change tab',
+	tick: '↑↓ move · Space/Enter tick · Del untick all · Tab Confirm · ←→ change tab',
 	radio: '↑↓ move · Space/Enter choose · ←→ change tab',
 	text: 'Tab auto-completes the path · Enter accept · ↑↓ change tab',
 	export: 'Enter start · ←→ change tab'

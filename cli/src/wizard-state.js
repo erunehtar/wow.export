@@ -517,6 +517,7 @@ class Wizard {
 			case 'enter': return this.#choose(rows[this.cursor]);
 			case 'space': return rows[this.cursor] === CONFIRM ? undefined : this.#choose(rows[this.cursor]);
 			case 'backspace': return this.#setFilter(this.filter.slice(0, -1));
+			case 'delete': return this.#untickAll();
 		}
 
 		const text = this.#getTypedText(key);
@@ -562,6 +563,18 @@ class Wizard {
 			this.message = `Also ticked, as it is needed: ${added.join(', ')}.`;
 		else if (removed.length > 0)
 			this.message = `Also unticked, as it needs this: ${removed.join(', ')}.`;
+	}
+
+	/**
+	 * Untick every item of a tick list, also those that the filter hides.
+	 */
+	#untickAll() {
+		const { question } = this;
+		if (question.type !== 'tick' || this.getRows().length === 0 || question.value.length === 0)
+			return;
+
+		this.message = `Unticked all ${question.value.length}.`;
+		question.value = [];
 	}
 
 	#setFilter(filter) {
