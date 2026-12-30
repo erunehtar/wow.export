@@ -25,6 +25,8 @@ const WMO_TILE_TYPE_MASK = 0xF;
 const WMO_TILE_DRY = 0xF;
 const WMO_LIQUID_TILE_SIZE = 4.1666665;
 
+const TERRAIN_CHUNK_IMPASSABLE = 0x2;
+
 const CHUNK_CPOS = 0x534F5043;
 const CHUNK_CNML = 0x4C4D4E43;
 const CHUNK_CINX = 0x584E4943;
@@ -36,7 +38,8 @@ const state = {
 	exportPlacements: true,
 	incompleteFiles: new Set(), // Lower-case paths that exist but must be written again.
 	failedDoodads: [],
-	placedIDs: new Map() // WMO placement file -> fileDataIDs of its rows.
+	placedIDs: new Map(), // WMO placement file -> fileDataIDs of its rows.
+	terrainChunks: null // Of the tile being exported; a process exports one at a time.
 };
 
 const configure = ({ registry = new ModelRegistry(), exportPlacements = true, incompleteFiles = [] }) => {
@@ -45,6 +48,7 @@ const configure = ({ registry = new ModelRegistry(), exportPlacements = true, in
 	state.incompleteFiles = new Set(incompleteFiles.map(file => file.toLowerCase()));
 	state.failedDoodads = [];
 	state.placedIDs.clear();
+	state.terrainChunks = null;
 };
 
 /**
@@ -191,6 +195,21 @@ const writeWMOLiquids = async (wmo, out, { JSONWriter, ExportHelper }) => {
 };
 
 /**
+ * Write which chunks of a tile the client blocks with an invisible wall. A tile without any gets an
+ * empty list, so that a missing file means the export did not look for them.
+ */
+const writeImpassableChunks = async (chunks, out, { JSONWriter, ExportHelper }) => {
+	const impassable = chunks
+		.filter(chunk => (chunk.flags & TERRAIN_CHUNK_IMPASSABLE) !== 0)
+		.map(({ indexX, indexY }) => ({ indexX, indexY }))
+		.sort((a, b) => a.indexY - b.indexY || a.indexX - b.indexX);
+
+	const json = new JSONWriter(ExportHelper.replaceExtension(out, '.impassable.json'));
+	json.addProperty('impassableChunks', impassable);
+	await json.write();
+};
+
+/**
  * The fileDataIDs of every doodad a WMO export should have placed, as WMOExporter selects them.
  */
 const getExpectedDoodads = (wmo, doodadSetMask, listfile) => {
@@ -292,6 +311,8 @@ const install = () => {
 	const CSVWriter = requireApp('3D/writers/CSVWriter');
 	const JSONWriter = requireApp('3D/writers/JSONWriter');
 	const M3Loader = requireApp('3D/loaders/M3Loader');
+	const ADTLoader = requireApp('3D/loaders/ADTLoader');
+	const ADTExporter = requireApp('3D/exporters/ADTExporter');
 	const M2Exporter = requireApp('3D/exporters/M2Exporter');
 	const M3Exporter = requireApp('3D/exporters/M3Exporter');
 	const WMOExporter = requireApp('3D/exporters/WMOExporter');
@@ -319,6 +340,25 @@ const install = () => {
 
 	wrap(M3Loader.prototype, 'M3Loader', 'fourCCToString', original => original);
 	wrap(M3Loader.prototype, 'M3Loader', 'parseChunk_M3CL', () => parseM3Collision);
+
+	wrap(ADTLoader.prototype, 'ADTLoader', 'loadRoot', original => function (...args) {
+		original.apply(this, args);
+		state.terrainChunks = this.chunks;
+	});
+
+	wrap(ADTExporter.prototype, 'ADTExporter', 'export', original => async function (...args) {
+		state.terrainChunks = null;
+		try {
+			const result = await original.apply(this, args);
+			if (state.terrainChunks === null)
+				throw new Error('ADTExporter no longer reads terrain with ADTLoader.loadRoot(); cli/src/hooks.js needs updating');
+
+			await writeImpassableChunks(state.terrainChunks, result.path, tools());
+			return result;
+		} finally {
+			state.terrainChunks = null;
+		}
+	});
 
 	wrap(M2Exporter.prototype, 'M2Exporter', 'exportAsOBJ', original => exportOnce(original));
 

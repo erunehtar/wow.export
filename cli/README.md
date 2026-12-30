@@ -42,6 +42,7 @@ Files go to `<out>/<product>/<version>/`.
 - **Ctrl+C** finishes the tiles in progress and stops. Press it again to quit at once.
 - **Liquids** (`--export-liquids`, on by default) also writes `<wmo>.liquid.json` beside each WMO
   that has water, lava or slime.
+- **Impassable terrain** is always written with the terrain, see [below](#impassable-terrain).
 - **`--skip-existing`** continues an export that was stopped or had failures.
 - **`--jobs`** sets how many tiles are exported at the same time. By default
   this is chosen from the number of cores, the free memory (each worker needs a little over 2 GB) and the
@@ -51,6 +52,31 @@ Files go to `<out>/<product>/<version>/`.
   dialog. Set `WOW_EXPORT_CLI_DATA` to use another folder. The app's own settings and cache are never
   touched. After an export, logs older than 14 days and downloads that were not used for 30 days are
   deleted, unless you pass `--no-clean`. `wow.export-cli cache clear` deletes all downloads.
+
+### Impassable terrain
+
+The game client puts an invisible wall around terrain chunks flagged as impassable (bit `0x2` of the
+`flags` in the MCNK header). Every exported tile has a file `adt_<tileY>_<tileX>.impassable.json`
+beside its `adt_<tileY>_<tileX>.obj` that lists them:
+
+    {
+        "impassableChunks": [
+            { "indexX": 6, "indexY": 2 }
+        ]
+    }
+
+`indexX` and `indexY` (0-15) are those of the MCNK header. The list is sorted by `indexY`, then
+`indexX`, and is empty if the tile has no such chunk. There is no option to leave the file out: if it
+is missing, the tile was exported by a version that did not write it yet, or its export failed.
+Exporting again with `--skip-existing` adds missing files.
+
+A tile has 16 × 16 chunks, each 100/3 yd square. The high corner of a chunk, which is `position` in
+the MCNK header, is in world coordinates:
+
+    worldX = (32 - tileX) * 1600/3 - indexY * 100/3
+    worldY = (32 - tileY) * 1600/3 - indexX * 100/3
+
+The chunk extends 100/3 yd from there toward lower `worldX` and lower `worldY`.
 
 ## Updating to a new wow.export version
 
